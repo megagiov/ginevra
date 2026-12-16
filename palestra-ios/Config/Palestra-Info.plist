@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>megagiov.github.io</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Palestra legge il battito registrato dal tuo Apple Watch per mostrarlo su ogni serie e nel grafico dell'allenamento.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Palestra salva i tuoi allenamenti di forza in Salute.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Palestra usa la tua libreria musicale per farti scegliere playlist e brani mentre ti alleni.</string>
+</dict>
+</plist>

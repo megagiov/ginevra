@@ -1,7 +1,7 @@
 # Passaggio di consegne — app Palestra
 
-Per il Claude che riprende il progetto. Aggiornato al 15 dicembre 2026,
-versione online `15c0bae082`. Leggi questo, poi `CLAUDE.md` (regole di
+Per il Claude che riprende il progetto. Aggiornato al 16 dicembre 2026
+(versione online: vedi `js/version.js`). Leggi questo, poi `CLAUDE.md` (regole di
 pubblicazione) e `README.md` (cosa fa l'app e com'e' fatta dentro).
 
 ## L'utente
@@ -12,7 +12,7 @@ pubblicazione) e `README.md` (cosa fa l'app e com'e' fatta dentro).
 - Non e' uno sviluppatore. Vuole risultati che funzionano sul telefono, non
   spiegazioni di codice. Mostra cosa cambia per lui, in poche righe.
 - Usa **iPhone** con l'app aggiunta alla schermata Home, e un **Apple Watch**.
-  Ha un **Mac**. Ha un NAS Synology, escluso per ora ("escludiamo il nas").
+  Ha un **Mac** e (dal 16 dicembre) un **account sviluppatore Apple**. Ha un NAS Synology, escluso per ora ("escludiamo il nas").
 - Ha un **personal trainer** a cui manda gli allenamenti su WhatsApp.
 - Ha segnalato due volte che le cose sono **troppo piccole** (foto, poi testo):
   ogni nuova schermata deve essere leggibile a un braccio di distanza.
@@ -22,6 +22,7 @@ pubblicazione) e `README.md` (cosa fa l'app e com'e' fatta dentro).
 | Cosa | Dove |
 |---|---|
 | Codice | repo `megagiov/ginevra`, cartella `palestra/` |
+| App iPhone + Watch | stessa repo, cartella `palestra-ios/` (Swift, Xcode 16+) |
 | Ramo di lavoro | `claude/adoring-albattani-e4rjgx` |
 | PR | #1, aperta, base `claude/ui-ux-pro-max-install-6d9bd5`, non ancora unita |
 | Sito pubblicato | https://megagiov.github.io/ginevra/palestra/ |
@@ -59,7 +60,8 @@ JavaScript semplici. Funziona senza rete. I dati stanno solo sul telefono
 - `js/chart.js` — grafici SVG fatti a mano
 - `sw.js` — service worker, versione calcolata da `tools/versione.js`
 - `tools/` — generatori: catalogo, nomi italiani, riassunti, icone, versione
-- `tests/` — 12 suite, 228 controlli, Playwright in Chromium (anche iPhone
+- `js/native.js` — ponte con l'app per iPhone; nel browser non fa niente
+- `tests/` — 13 suite (`nativa.test.js` simula l'app per iPhone), Playwright in Chromium (anche iPhone
   simulato)
 
 Memoria nel browser: IndexedDB `palestra` (esercizi, schede, sessioni,
@@ -88,10 +90,30 @@ prima di disegnare).
 - Schermo sempre acceso finche' l'app e' aperta, regolabile in Altro →
   Schermo.
 
+## App per iPhone + Watch (`palestra-ios/`, avviata il 16 dicembre)
+
+L'utente ha scelto l'app vera (non solo l'import a fine allenamento) e ha
+chiesto anche volume e musica. Com'e' fatta:
+
+- **iPhone**: WKWebView che carica la pagina pubblicata (domini app-bound per
+  avere il service worker). Ponte JS ↔ Swift descritto in `js/native.js`.
+- **Watch**: HKWorkoutSession di forza, avviata dall'iPhone con
+  `startWatchApp`; manda il battito con WatchConnectivity; salva in Salute.
+- **Fine allenamento**: la pagina chiede `heartRate` all'app, che unisce
+  Salute + battiti in diretta (Salute puo' essere indietro di qualche minuto).
+- **Musica**: pannello nativo (MPVolumeView, AVRoutePickerView, Apple Music
+  con playlist e brani, scorciatoie per Spotify/YouTube Music);
+  `NowPlayingView` sul Watch comanda qualunque app. Gia' detto all'utente:
+  dall'iPhone non si comanda Spotify, solo Apple Music.
+- **Non compilata qui** (niente Xcode nel container): la prima compilazione la
+  fa l'utente sul Mac. Se ci sono errori te li riporta: correggili in
+  `palestra-ios/`. Istruzioni per lui in `palestra-ios/LEGGIMI.md`.
+- I dati dell'app nuova partono vuoti: si spostano col backup.
+
 ## Cose in sospeso
 
-1. **App nativa per Mac/iPhone: NON iniziarla.** L'utente ha detto "attendi
-   per il mac, poi ti dico". Aspetta che sia lui a riparlarne.
+1. **Prima installazione dell'app iPhone + Watch** dal Mac dell'utente:
+   aspettare il suo esito (errori di Xcode, permessi, Watch che parte o no).
 2. **Spostamento sull'hosting di startupmoda.com** (WordPress su Aruba).
    L'utente ha chiesto se conviene; gli e' stato proposto, in ordine:
    backup automatico e sincronizzazione tra dispositivi; battito del Watch
@@ -105,14 +127,16 @@ prima di disegnare).
 3. **Schermo acceso su iPhone vero non ancora confermato.** Gli e' stato
    chiesto di dire, dopo un allenamento, se lo schermo e' rimasto acceso.
 4. **La descrizione della PR #1 e' indietro**: non parla di testo grande,
-   schermo acceso e allenamento dalla scheda.
+   schermo acceso, allenamento dalla scheda, battito per serie e app iPhone + Watch.
 
 ## Cose da non promettere (gia' spiegate all'utente)
 
 - Vibrazione su iPhone: Safari non la concede alle web app. A fine recupero
-  lo schermo lampeggia di verde e suona.
+  lo schermo lampeggia di verde e suona. (Nell'app per iPhone invece vibrano
+  telefono e polso.)
 - Battito in diretta dall'Apple Watch in Safari: impossibile dal web. Arriva
-  a fine allenamento con Comandi rapidi + "Incolla dal Watch".
+  a fine allenamento con Comandi rapidi + "Incolla dal Watch". In diretta
+  solo con l'app per iPhone.
 - Suono o segnale con il telefono bloccato in tasca: il browser si ferma.
 
 ## Lavorare in un container cloud

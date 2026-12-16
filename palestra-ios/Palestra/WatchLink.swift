@@ -1,0 +1,60 @@
+import Foundation
+import WatchConnectivity
+
+/// Il filo fra iPhone e Watch (lato iPhone).
+///
+/// Dal Watch arrivano:  ["bpm": 132, "t": millisecondi]
+///                      ["batch": [[t, bpm], ...]]   battiti arretrati
+///                      ["state": "attivo" | "finito"]
+/// Al Watch vanno:      ["cmd": "start" | "end" | "buzz"]
+final class WatchLink: NSObject, WCSessionDelegate {
+    private weak var model: AppModel?
+
+    init(model: AppModel) {
+        self.model = model
+        super.init()
+        if WCSession.isSupported() {
+            WCSession.default.delegate = self
+            WCSession.default.activate()
+        }
+    }
+
+    func send(_ message: [String: Any]) {
+        guard WCSession.isSupported() else { return }
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+        if s.isReachable {
+            s.sendMessage(message, replyHandler: nil) { _ in
+                // non raggiungibile all'ultimo: lo accodo, arrivera' appena possibile
+                if message["cmd"] as? String == "end" { s.transferUserInfo(message) }
+            }
+        } else if message["cmd"] as? String == "end" {
+            s.transferUserInfo(message)
+        }
+    }
+
+    private func handle(_ message: [String: Any]) {
+        Task { @MainActor in
+            guard let model = self.model else { return }
+            if let bpm = message["bpm"] as? Double {
+                let t = message["t"] as? Double ?? Date().timeIntervalSince1970 * 1000
+                model.received(bpm: bpm, at: t)
+            }
+            if let batch = message["batch"] as? [[Double]] {
+                model.received(batch: batch)
+            }
+            if let state = message["state"] as? String {
+                model.watchSays(state: state)
+            }
+        }
+    }
+
+    // MARK: WCSessionDelegate
+
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+    func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { handle(message) }
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { handle(userInfo) }
+}
