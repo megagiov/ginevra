@@ -15,6 +15,10 @@
  *    trasmettere come cardiofrequenzimetro BLE.
  *
  * 3) A MANO — media e massimo letti dall'orologio e scritti a mano.
+ *
+ * 4) APP PALESTRA PER IPHONE + WATCH (cartella palestra-ios/) — il Watch manda il
+ *    battito in diretta, a fine allenamento l'app legge da Salute i dati
+ *    completi. Vedi js/native.js.
  */
 const HR = (function () {
   const HR_SERVICE = 0x180D;
@@ -32,7 +36,7 @@ const HR = (function () {
   }
 
   function onChange(fn) { listeners.push(fn); }
-  function emit() { listeners.forEach((fn) => { try { fn(current, device && device.gatt.connected); } catch (e) { /* */ } }); }
+  function emit() { listeners.forEach((fn) => { try { fn(current, connected()); } catch (e) { /* */ } }); }
 
   function parseValue(dv) {
     const flags = dv.getUint8(0);
@@ -77,7 +81,40 @@ const HR = (function () {
     emit();
   }
 
-  function connected() { return !!(device && device.gatt && device.gatt.connected); }
+  /* ---------- battito dall'app nativa (Watch) ---------- */
+
+  let nativeLast = 0;        // quando e' arrivato l'ultimo battito dal Watch
+
+  // Inserisce in ordine di tempo, senza doppioni: dopo un ricarico l'app
+  // rimanda tutti i battiti dell'allenamento e alcuni li avevo gia'.
+  function inserisci(t, v) {
+    if (!v || v < 25 || v > 250 || !t) return false;
+    let i = live.length;
+    while (i > 0 && live[i - 1].t > t) i--;
+    if ((i > 0 && t - live[i - 1].t < 1000) || (i < live.length && live[i].t - t < 1000)) return false;
+    live.splice(i, 0, { t, bpm: Math.round(v) });
+    return true;
+  }
+
+  function nativeSample(v, t) {
+    if (!v || v < 25 || v > 250) return;
+    const ts = Number(t) || Date.now();
+    inserisci(ts, v);
+    if (Date.now() - ts < 30000) { current = Math.round(v); nativeLast = Date.now(); }
+    emit();
+  }
+
+  function nativeSamples(rows) {
+    (rows || []).forEach((r) => inserisci(Number(r[0]), Number(r[1])));
+    const ultimo = live[live.length - 1];
+    if (ultimo && Date.now() - ultimo.t < 30000) { current = ultimo.bpm; nativeLast = Date.now(); }
+    emit();
+  }
+
+  function nativeLive() { return !!nativeLast && Date.now() - nativeLast < 30000; }
+
+  function connected() { return !!(device && device.gatt && device.gatt.connected) || nativeLive(); }
+  function bleConnected() { return !!(device && device.gatt && device.gatt.connected); }
   function bpm() { return current; }
 
   function takeLive() { const out = live.slice(); live = []; return out; }
@@ -216,12 +253,51 @@ const HR = (function () {
     return parseCsv(trimmed);
   }
 
-  // Riduce i campioni: uno ogni 15 secondi basta e avanza per il grafico.
+  // Riduce i campioni: uno ogni 5 secondi basta per il grafico e per
+  // trovare il picco di ogni serie (che dura almeno 20-30 secondi).
+  // Di ogni tratto tengo il valore piu' alto: i picchi sono quello che conta.
   function downsample(samples, everyMs) {
-    const step = everyMs || 15000;
+    const step = everyMs || 5000;
     const out = [];
+    let inizio = null;
     samples.forEach((s) => {
-      if (!out.length || s.t - out[out.length - 1].t >= step) out.push(s);
+      if (inizio === null || s.t - inizio >= step) { out.push(s); inizio = s.t; return; }
+      if (s.bpm > out[out.length - 1].bpm) out[out.length - 1] = s;
+    });
+    return out;
+  }
+
+  /* ---------- battito serie per serie ---------- */
+
+  // Per ogni serie: il picco (da 2 minuti prima a 20 secondi dopo averla
+  // registrata, senza invadere la serie prima o quella dopo: il battito sale durante lo
+  // sforzo e tocca il massimo subito dopo) e quanto e' sceso un minuto dopo.
+  // samples: [{t, bpm}] o [[t, bpm]]; sets: [{id, ts}] in ordine di tempo.
+  function perSet(samples, sets) {
+    const pts = (samples || []).map((p) => (Array.isArray(p) ? { t: p[0], bpm: p[1] } : p))
+      .filter((p) => p && p.bpm > 0).sort((a, b) => a.t - b.t);
+    const out = {};
+    if (pts.length < 2) return out;
+    const ordinate = (sets || []).slice().sort((a, b) => a.ts - b.ts);
+    ordinate.forEach((x, i) => {
+      // i 20 secondi dopo la serie prima appartengono a quella
+      const prima = i ? Math.min(ordinate[i - 1].ts + 20000, x.ts) : -Infinity;
+      const dopo = i < ordinate.length - 1 ? ordinate[i + 1].ts : Infinity;
+      const da = Math.max(prima, x.ts - 120000);
+      const a = Math.min(dopo, x.ts + 20000);
+      const dentro = pts.filter((p) => p.t > da && p.t <= a);
+      if (!dentro.length) return;
+      const top = dentro.reduce((b, p) => (p.bpm > b.bpm ? p : b), dentro[0]);
+      const r = { peak: top.bpm, at: top.t };
+      // recupero: il battito un minuto dopo il picco, se nel frattempo non
+      // e' partita un'altra serie
+      const target = top.t + 60000;
+      if (dopo > target) {
+        const vicino = pts.filter((p) => Math.abs(p.t - target) <= 15000)
+          .sort((p, q) => Math.abs(p.t - target) - Math.abs(q.t - target))[0];
+        if (vicino) r.drop = top.bpm - vicino.bpm;
+      }
+      out[x.id] = r;
     });
     return out;
   }
@@ -246,8 +322,8 @@ const HR = (function () {
   }
 
   return {
-    supported, connect, disconnect, connected, bpm, onChange,
-    takeLive, liveSamples, resetLive,
-    stats, zone, parseFile, parseDate, attachToSessions, downsample
+    supported, connect, disconnect, connected, bleConnected, bpm, onChange,
+    takeLive, liveSamples, resetLive, nativeSample, nativeSamples, nativeLive,
+    stats, zone, parseFile, parseDate, attachToSessions, downsample, perSet
   };
 })();

@@ -205,6 +205,8 @@ const App = (function () {
     function canVibrate() { return typeof navigator.vibrate === 'function'; }
 
     function buzz() {
+      // Dentro l'app per iPhone vibrano il telefono e il polso.
+      if (Native.send({ type: 'buzz' })) return;
       if (state.settings && state.settings.vibrate && canVibrate()) navigator.vibrate([200, 90, 200]);
     }
 
@@ -367,6 +369,8 @@ const App = (function () {
     }
 
     function aggiorna() {
+      // Nell'app per iPhone lo schermo lo tiene acceso iOS, senza trucchi.
+      if (Native.ok()) { Native.send({ type: 'awake', on: voluto() }); return; }
       if (voluto()) {
         chiediLock();
         avviaVideo();
@@ -385,7 +389,7 @@ const App = (function () {
       return 'in attesa di un tocco sullo schermo';
     }
 
-    return { aggiorna, stato, attivo: () => !!lock || !!(video && !video.paused) };
+    return { aggiorna, stato, attivo: () => Native.ok() || !!lock || !!(video && !video.paused) };
   })();
 
   document.addEventListener('visibilitychange', () => {
@@ -463,6 +467,7 @@ const App = (function () {
     state.session = session;
     state.sets = sets;
     Awake.aggiorna();
+    avvisaWatch(session);
     return loadHistory().then(() => (session ? null : loadResumable()));
   }
 
@@ -558,8 +563,11 @@ const App = (function () {
       ' · lo riprendi da dove eri</span></div>' +
       '<button class="btn primary" data-act="resume-session" data-id="' + r.id + '" type="button">Riprendi</button>' +
       '</section>' +
-      (r.hr ? '' : '<button class="btn wide paste-watch" data-act="hr-paste" type="button">' +
-        icon('heart', 'sm') + ' Incolla il battito dal Watch</button>');
+      (r.hr ? '' : Native.ok()
+        ? '<button class="btn wide paste-watch" data-act="hr-fetch" data-id="' + r.id + '" type="button">' +
+          icon('heart', 'sm') + ' Prendi il battito dal Watch</button>'
+        : '<button class="btn wide paste-watch" data-act="hr-paste" type="button">' +
+          icon('heart', 'sm') + ' Incolla il battito dal Watch</button>');
   }
 
   function sessionStatsLine() {
@@ -827,16 +835,20 @@ const App = (function () {
             h += '<div class="stats"><div><b>' + s.hr.avg + '</b><span>bpm medi</span></div>' +
               '<div><b>' + s.hr.max + '</b><span>bpm max</span></div>' +
               '<div><b>' + (s.hr.min || '—') + '</b><span>bpm min</span></div></div>';
-            if (s.hr.samples && s.hr.samples.length > 2) {
-              h += Chart.line(s.hr.samples.map((p) => ({ x: p[0], y: p[1] })), { format: (v) => v + ' bpm', cls: 'hr' });
-            }
+            h += hrGrafico(s, sets);
+          } else if (Native.ok() && s.endedAt && sets.length) {
+            h += '<button class="btn wide" data-act="hr-fetch" data-id="' + s.id + '" type="button">' +
+              icon('heart', 'sm') + ' Prendi il battito dal Watch</button>';
           }
 
+          const ps = s.hr && s.hr.samples ? HR.perSet(s.hr.samples, sets) : {};
           h += '<ul class="list compact">';
           Object.keys(byEx).forEach((exId) => {
             const ex = state.exMap[exId];
+            const picchi = picchiEsercizio(ps, byEx[exId]);
             h += '<li><div><b>' + esc(ex ? ex.name : '—') + '</b><div class="muted small">' +
-              esc(describeSets(byEx[exId])) + '</div></div></li>';
+              esc(describeSets(byEx[exId])) + '</div>' +
+              (picchi ? '<div class="small hr-sets">\u2665 ' + picchi + '</div>' : '') + '</div></li>';
           });
           h += '</ul>';
           if (s.note) h += '<p class="hint">' + esc(s.note) + '</p>';
@@ -1056,6 +1068,24 @@ const App = (function () {
 
   const refresh = () => loadCore().then(loadSession).then(loadLastTrained).then(render);
 
+  // Nell'app per iPhone: quando si apre un allenamento parte anche sul
+  // Watch, quando si chiude si chiude anche li'. Si avvisa solo quando
+  // cambia qualcosa; all'apertura dell'app si chiedono i battiti gia'
+  // arrivati (la pagina li perde se si ricarica).
+  let watchSessione = null;
+  function avvisaWatch(session) {
+    if (!Native.ok()) return;
+    const id = session ? session.id : null;
+    if (id === watchSessione) return;
+    if (id) {
+      Native.send({ type: 'start', id, startedAt: session.startedAt, name: session.name || 'Allenamento' });
+      Native.send({ type: 'sync', from: session.startedAt });
+    } else {
+      Native.send({ type: 'end' });
+    }
+    watchSessione = id;
+  }
+
   // Apre una sessione al volo quando registri la prima serie senza averne una.
   function ensureSession() {
     if (state.session) return Promise.resolve(state.session);
@@ -1063,6 +1093,7 @@ const App = (function () {
       state.session = s;
       state.sets = [];
       Awake.aggiorna();
+      avvisaWatch(s);
       return s;
     });
   }
@@ -1161,7 +1192,8 @@ const App = (function () {
           '<span class="n">' + (x.warmup ? 'r' : n) + '</span>' +
           '<span class="load"><b>' + num(x.weight) + '</b> ' + u.w + ' × <b>' + x.reps + '</b> ' + u.repWord + '</span>' +
           (isPr ? '<span class="tag pr">record</span>' : '') +
-          (x.rpe ? '<span class="tag">RPE ' + num(x.rpe) + '</span>' : '') + '</li>';
+          (x.rpe ? '<span class="tag">RPE ' + num(x.rpe) + '</span>' : '') +
+          hrSetTag(x.id) + '</li>';
       });
       h += '</ol><p class="muted small">' + today.filter((x) => !x.warmup).length + ' serie di lavoro · ' +
         num(volume(today)) + ' kg di volume</p>';
@@ -1335,6 +1367,7 @@ const App = (function () {
   }
 
   function hrOptionsModal() {
+    if (Native.ok()) return hrOptionsNativo();
     let h = '<div class="stack">' +
       '<button class="btn primary wide" data-act="hr-paste" type="button">' + icon('heart', 'sm') + ' Incolla dal Watch</button>' +
       '<p class="muted small">A fine allenamento l\u2019automazione copia i battiti dell\u2019Apple Watch: qui li incolli con un tocco.</p>';
@@ -1346,6 +1379,26 @@ const App = (function () {
     }
     h += '<button class="btn wide" data-act="hr-manual" type="button">Scrivi media e massimo a mano</button>';
     h += '<button class="btn wide" data-act="hr-help" type="button">Come si prepara l\u2019automazione</button>';
+    return openModal('Battito cardiaco', h + '</div>');
+  }
+
+  function hrOptionsNativo() {
+    const w = Native.watchState();
+    const live = HR.nativeLive();
+    let h = '<div class="stack">';
+    h += '<p class="big-status">' + (live
+      ? icon('heart', 'sm') + ' Apple Watch collegato: <b>' + (HR.bpm() || '--') + ' bpm</b>'
+      : w === 'in avvio' ? 'Sto avviando l\u2019allenamento sul Watch\u2026'
+      : w === 'non raggiungibile' ? 'Il Watch non risponde: apri l\u2019app Palestra sull\u2019orologio.'
+      : 'Il battito arriva quando c\u2019\u00e8 un allenamento aperto.') + '</p>';
+    if (state.session) {
+      h += '<button class="btn primary wide" data-act="watch-start" type="button">' + icon('heart', 'sm') +
+        (live ? ' Riavvia sul Watch' : ' Avvia sul Watch') + '</button>';
+      h += '<button class="btn wide" data-act="hr-fetch" data-id="' + state.session.id + '" type="button">Prendi il battito da Salute</button>';
+    }
+    h += '<p class="muted small">Il Watch manda il battito in diretta mentre ti alleni. A fine allenamento l\u2019app ' +
+      'prende da Salute tutti i dati e disegna il grafico con le serie.</p>';
+    h += '<button class="btn wide" data-act="hr-manual" type="button">Scrivi media e massimo a mano</button>';
     return openModal('Battito cardiaco', h + '</div>');
   }
 
@@ -1621,16 +1674,128 @@ const App = (function () {
     if (badge && z) badge.textContent = 'Z' + z.n + ' ' + z.label;
   });
 
+  // Il picco di ogni serie si completa nei 20 secondi dopo averla
+  // registrata: aggiorno solo le etichette, non tutto il pannello.
+  let hrTagsAt = 0;
+  let hrEraLive = false;
+  HR.onChange(() => {
+    // il Watch ha cominciato (o smesso) di mandare il battito: ridisegno la
+    // barra dell'allenamento, che mostra il cuore in diretta
+    const live = HR.connected();
+    if (live !== hrEraLive) {
+      hrEraLive = live;
+      if (state.session && state.view === 'oggi') render();
+    }
+    if (Date.now() - hrTagsAt < 2000) return;
+    hrTagsAt = Date.now();
+    const lista = $$('#modal-body .sets li[data-id]');
+    if (!lista.length) return;
+    const ps = hrSerieOggi();
+    lista.forEach((li) => {
+      const r = ps[li.dataset.id];
+      const vecchio = li.querySelector('.tag.hr');
+      if (!r) return;
+      const nuovo = hrSetTag(li.dataset.id, ps);
+      if (vecchio) vecchio.outerHTML = nuovo; else li.insertAdjacentHTML('beforeend', nuovo);
+    });
+  });
+
+  // Battito serie per serie dell'allenamento in corso: i battiti in diretta
+  // dal Watch, o quelli gia' salvati sulla sessione.
+  function hrSerieOggi() {
+    const s = state.session;
+    const live = HR.liveSamples();
+    const salvati = (s && s.hr && s.hr.samples) || [];
+    return HR.perSet(live.length ? live : salvati, state.sets);
+  }
+
+  function hrSetTag(setId, ps) {
+    const r = (ps || hrSerieOggi())[setId];
+    if (!r) return '';
+    return '<span class="tag hr">\u2665 ' + r.peak + '</span>';
+  }
+
+  // Il grafico di tutto l'allenamento: fasce numerate per esercizio e un
+  // punto sul picco di ogni serie; sotto, la legenda con nome e picco.
+  function hrGrafico(s, sets) {
+    if (!s.hr || !s.hr.samples || s.hr.samples.length <= 2) return '';
+    const ps = HR.perSet(s.hr.samples, sets);
+    const ordine = [];
+    sets.forEach((x) => { if (ordine.indexOf(x.exerciseId) === -1) ordine.push(x.exerciseId); });
+    const bands = [], legenda = [];
+    ordine.forEach((exId, i) => {
+      const mie = sets.filter((x) => x.exerciseId === exId);
+      const picchi = mie.map((x) => ps[x.id]).filter(Boolean);
+      const da = Math.min.apply(null, mie.map((x) => x.ts)) - 60000;
+      const a = Math.max.apply(null, mie.map((x) => x.ts)) + 20000;
+      bands.push({ from: da, to: a, label: String(i + 1) });
+      const ex = state.exMap[exId];
+      legenda.push('<li><span class="n">' + (i + 1) + '</span><span>' + esc(ex ? ex.name : 'Esercizio') + '</span>' +
+        (picchi.length ? '<span class="v">\u2665 ' + Math.max.apply(null, picchi.map((r) => r.peak)) + '</span>' : '') + '</li>');
+    });
+    const marks = Object.keys(ps).map((k) => ({ x: ps[k].at, y: ps[k].peak }));
+    return Chart.line(s.hr.samples.map((p) => ({ x: p[0], y: p[1] })),
+      { format: (v) => v + ' bpm', cls: 'hr tall', h: 220, time: true, bands, marks, label: 'Battito durante l\u2019allenamento' }) +
+      '<ul class="hr-legend">' + legenda.join('') + '</ul>';
+  }
+
+  // I picchi delle serie di lavoro di un esercizio, in fila: "148 · 155 · 160".
+  function picchiEsercizio(ps, mie) {
+    return mie.filter((x) => !x.warmup).map((x) => ps[x.id]).filter(Boolean).map((r) => r.peak).join(' \u00b7 ');
+  }
+
   function saveLiveHrToSession(session) {
     const samples = HR.takeLive();
-    if (!samples.length) return Promise.resolve(session);
-    const st = HR.stats(samples);
-    if (!st) return Promise.resolve(session);
-    session.hr = {
-      src: 'ble', avg: st.avg, max: st.max, min: st.min, n: st.n,
-      samples: HR.downsample(samples).map((x) => [x.t, x.bpm])
-    };
-    return DB.put('sessions', session).then(() => session);
+    const fine = Date.now();
+    // Nell'app per iPhone i dati completi li ha Salute (il Watch li salva
+    // tutti): li chiedo, e solo se non arrivano tengo quelli in diretta.
+    const daSalute = Native.ok()
+      ? battitoDaSalute(session.startedAt, fine)
+      : Promise.resolve(null);
+    return daSalute.then((salute) => {
+      const usa = salute && salute.length >= 2 ? salute : samples;
+      if (!usa.length) return session;
+      const st = HR.stats(usa);
+      if (!st) return session;
+      session.hr = {
+        src: salute && salute.length >= 2 ? 'watch' : (HR.bleConnected() ? 'ble' : 'watch-live'),
+        avg: st.avg, max: st.max, min: st.min, n: st.n,
+        samples: HR.downsample(usa).map((x) => [x.t, x.bpm])
+      };
+      return DB.put('sessions', session).then(() => session);
+    });
+  }
+
+  // Chiede all'app i battiti salvati in Salute fra due orari.
+  function battitoDaSalute(da, a) {
+    return Native.request('heartRate', { from: da - 60000, to: a + 60000 }, 12000).then((r) => {
+      if (!r || !r.samples) return null;
+      return r.samples.map((p) => ({ t: Number(p[0]), bpm: Math.round(Number(p[1])) }))
+        .filter((p) => p.t && p.bpm > 0).sort((x, y) => x.t - y.t);
+    });
+  }
+
+  // "Prendi il battito dal Watch": per un allenamento gia' chiuso.
+  function prendiBattito(sessionId) {
+    return DB.get('sessions', sessionId).then((s) => {
+      if (!s) return;
+      toast('Leggo il battito da Salute\u2026');
+      return battitoDaSalute(s.startedAt, s.endedAt || Date.now()).then((samples) => {
+        if (samples === null) { toast('L\u2019app non risponde: riprova', true); return; }
+        if (samples.length < 2) {
+          toast('In Salute non ci sono battiti per quell\u2019allenamento', true);
+          return;
+        }
+        const toccati = HR.attachToSessions(samples, [s]);
+        if (!toccati.length) { toast('Nessun battito dentro quell\u2019allenamento', true); return; }
+        toccati[0].hr.src = 'watch';
+        return DB.put('sessions', toccati[0]).then(() => {
+          closeModal();
+          toast('Battito dal Watch aggiunto');
+          return refresh();
+        });
+      });
+    });
   }
 
   // Battiti in arrivo da Salute: si agganciano da soli agli allenamenti
@@ -1698,6 +1863,7 @@ const App = (function () {
   // WhatsApp rende da solo; niente fronzoli.
   function testoAllenamento(s, sets, bestPrima) {
     const lavoro = sets.filter((x) => !x.warmup);
+    const ps = s.hr && s.hr.samples ? HR.perSet(s.hr.samples, sets) : {};
     const ordine = [];
     sets.forEach((x) => { if (ordine.indexOf(x.exerciseId) === -1) ordine.push(x.exerciseId); });
 
@@ -1731,6 +1897,8 @@ const App = (function () {
         const prima = bestPrima[id] || 0;
         r.push(lav.map((x) => serieTesto(x, ex)).join(' · ') + (prima > 0 && top > prima ? '  — nuovo record' : ''));
       }
+      const picchi = picchiEsercizio(ps, mie);
+      if (picchi) r.push('battito ' + picchi);
       mie.filter((x) => x.note).forEach((x) => r.push('_' + x.note + '_'));
       r.push('');
     });
@@ -1766,7 +1934,7 @@ const App = (function () {
             'Invia su WhatsApp</a>' +
           '<p class="muted small center">Si apre WhatsApp col messaggio gi\u00e0 scritto: scegli tu la chat.</p>' +
           '<div class="row gap wrap">' +
-          (navigator.share ? '<button class="btn" data-act="share-other" type="button">' + icon('share', 'sm') + ' Altre app</button>' : '') +
+          (navigator.share || Native.ok() ? '<button class="btn" data-act="share-other" type="button">' + icon('share', 'sm') + ' Altre app</button>' : '') +
           '<button class="btn" data-act="share-copy" type="button">Copia il testo</button></div>');
       });
   }
@@ -1885,6 +2053,10 @@ const App = (function () {
       preparaBackup();
       return;
     }
+    if (Native.send({ type: 'share', name: b.nome, text: b.json })) {
+      segnaBackup().then(() => preparaBackup());
+      return;
+    }
     const puoCondividere = navigator.canShare && navigator.share && navigator.canShare({ files: [b.file] });
     if (puoCondividere) {
       navigator.share({ files: [b.file], title: 'Backup Palestra' })
@@ -1995,7 +2167,20 @@ const App = (function () {
         importaBattito($('#hr-paste').value);
         break;
       case 'share-other':
-        navigator.share({ text: testoDaCondividere }).catch(() => {});
+        if (!Native.send({ type: 'share', text: testoDaCondividere })) navigator.share({ text: testoDaCondividere }).catch(() => {});
+        break;
+      case 'hr-fetch':
+        prendiBattito(id);
+        break;
+      case 'watch-start':
+        if (state.session) {
+          Native.send({ type: 'start', id: state.session.id, startedAt: state.session.startedAt, name: state.session.name, force: true });
+          closeModal();
+          toast('Avvio sul Watch\u2026');
+        }
+        break;
+      case 'music':
+        Native.send({ type: 'music' });
         break;
       case 'share-copy':
         copiaTesto(testoDaCondividere);

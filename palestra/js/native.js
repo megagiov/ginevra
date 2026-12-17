@@ -1,0 +1,73 @@
+/* Ponte con l'app Palestra per iPhone e Apple Watch.
+ *
+ * Nel browser normale questo file non fa niente: Native.ok() e' falso e
+ * tutto il resto dell'app funziona come sempre.
+ *
+ * Dentro l'app nativa (cartella palestra-ios/ del repository) la pagina gira in
+ * una WKWebView e parla con il codice Swift:
+ *
+ *   pagina -> app   window.webkit.messageHandlers.palestra.postMessage({...})
+ *       start   allenamento aperto: l'app fa partire l'allenamento sul Watch
+ *       end     allenamento chiuso: l'app lo chiude sul Watch
+ *       sync    rimandami i battiti dell'allenamento in corso (dopo un ricarico)
+ *       buzz    fine recupero: vibra il telefono e il polso
+ *       music   apri il pannello della musica
+ *       share   condividi un testo o un file (backup) col menu di iOS
+ *       open    apri un indirizzo fuori dall'app (WhatsApp, Spotify...)
+ *       request domanda con risposta (es. battiti da Salute fra due orari)
+ *
+ *   app -> pagina   Native.reply(id, dati), HR.nativeSample(bpm, t),
+ *                   HR.nativeSamples([[t, bpm], ...]), Native.status({...})
+ */
+const Native = (function () {
+  let seq = 0;
+  const attese = {};
+  let stato = { watch: 'spento' };     // 'spento' | 'in avvio' | 'attivo' | 'non raggiungibile'
+  const ascoltatori = [];
+
+  function handler() {
+    return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.palestra;
+  }
+
+  function ok() { return !!handler(); }
+
+  function send(msg) {
+    const h = handler();
+    if (!h) return false;
+    try { h.postMessage(msg); return true; } catch (e) { return false; }
+  }
+
+  // Domanda con risposta. Se l'app non risponde entro il tempo, null.
+  function request(what, payload, timeoutMs) {
+    if (!ok()) return Promise.resolve(null);
+    const id = 'r' + (++seq);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { delete attese[id]; resolve(null); }, timeoutMs || 10000);
+      attese[id] = (dati) => { clearTimeout(timer); resolve(dati); };
+      if (!send({ type: 'request', id, what, payload: payload || {} })) {
+        clearTimeout(timer); delete attese[id]; resolve(null);
+      }
+    });
+  }
+
+  function reply(id, dati) {
+    const fn = attese[id];
+    if (!fn) return;
+    delete attese[id];
+    fn(dati);
+  }
+
+  function status(s) {
+    stato = Object.assign({}, stato, s || {});
+    ascoltatori.forEach((fn) => { try { fn(stato); } catch (e) { /* */ } });
+  }
+
+  function onStatus(fn) { ascoltatori.push(fn); }
+  function watchState() { return stato.watch || 'spento'; }
+
+  // Se la pagina gira dentro l'app, lo segno subito: il CSS mostra i
+  // pulsanti che servono solo li' (Musica) e nasconde quelli inutili.
+  if (ok()) document.documentElement.classList.add('nativa');
+
+  return { ok, send, request, reply, status, onStatus, watchState };
+})();

@@ -36,3 +36,12 @@ non spostarlo in un file, dal service worker Safari non legge i video
 I nomi italiani stanno in `tools/nomi-it.json`, i riassunti di esecuzione in
 `tools/riassunti-it.json` (chiave: nome inglese). Dopo averli cambiati:
 `node tools/build-catalog.js`, poi `node tools/versione.js`.
+
+## App per iPhone + Watch
+
+Sta in `../palestra-ios/` (fuori da questa cartella, non va su `gh-pages`).
+Carica la pagina pubblicata in una WKWebView: le novita' di questa cartella
+arrivano anche li' senza reinstallare. I messaggi fra pagina e Swift sono
+descritti in `js/native.js`; se ne aggiungi uno, aggiornalo da tutte e due le
+parti (`AppModel.handle` in Swift). Prova: `tests/nativa.test.js` simula il
+lato Swift. Qui non si compila Swift: gli errori di Xcode li riporta l'utente.

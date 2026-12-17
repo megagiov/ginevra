@@ -50,8 +50,12 @@ il pannello di registrazione, premi + o − e registri. Tre tocchi.
 - **Progressi**: grafici di peso massimo, massimale stimato (Epley) e volume.
 - **Riscaldamento, RPE e note** per ogni serie: il riscaldamento non sporca i
   totali.
-- **Battito cardiaco** da Apple Watch (via Salute), da fascia Bluetooth in
-  diretta, o scritto a mano.
+- **Battito cardiaco** da Apple Watch (in diretta con l'app per iPhone, o via
+  Salute a fine allenamento), da fascia Bluetooth in diretta, o scritto a
+  mano. **Ogni serie ha il suo picco** (fino a 20 secondi dopo averla
+  registrata) e nello storico c'e' il grafico di tutto l'allenamento, con una
+  fascia numerata per esercizio e un punto per ogni serie. I picchi finiscono
+  anche nel messaggio per il personal.
 - **Backup** in un file JSON che esporti e reimporti quando vuoi.
 
 ## Installarla sul telefono
@@ -115,6 +119,15 @@ Quindi: **Altro → Esporta backup**, ogni tanto. Produce un file
 con *Importa backup* (ti chiede se sostituire tutto o unire).
 
 ## Battito cardiaco
+
+### 0. App Palestra per iPhone + Watch (la migliore)
+
+Nella cartella `palestra-ios/` del repository c'e' un'app vera per iPhone e
+Apple Watch che contiene questa stessa pagina. Il Watch manda il battito in
+diretta, a fine allenamento l'app legge da Salute i dati completi, e ogni
+serie ha il suo picco di battito. Istruzioni in `palestra-ios/LEGGIMI.md`.
+La pagina se ne accorge da sola (`js/native.js`): nel browser normale tutto
+funziona come prima.
 
 Le app che leggono il battito dell'Apple Watch in tempo reale sono **app
 native**, scaricate dall'App Store: Apple a loro da' accesso a Salute e
@@ -222,7 +235,8 @@ Niente framework, niente build, niente `node_modules`: si apre e va.
 | `js/db.js` | IndexedDB: esercizi, schede, sessioni, serie, impostazioni |
 | `js/app.js` | Pannello a lista, registrazione, viste, eventi su `data-act` |
 | `js/catalog.js` | Ricerca nel catalogo, caricato solo quando serve |
-| `js/hr.js` | Battito: Bluetooth, import da Salute, statistiche e zone |
+| `js/hr.js` | Battito: Bluetooth, import da Salute, Watch, picchi per serie |
+| `js/native.js` | Ponte con l'app per iPhone (`palestra-ios/`); nel browser non fa niente |
 | `js/chart.js` | Grafici a linea in SVG, scritti a mano |
 | `js/seed.js` | I 30 esercizi e le 3 schede di partenza |
 | `sw.js` | Service worker: guscio in cache per versione, catalogo, foto |
@@ -239,7 +253,8 @@ su iPhone. `NODE_PATH=<node_modules con playwright> ./tests/run.sh`.
 - **I dati stanno su un solo dispositivo.** Niente sincronizzazione fra telefono
   e computer: si passa dal file di backup.
 - **Il battito dell'Apple Watch non e' in diretta in Safari.** Arriva a fine
-  allenamento, con un tocco. In diretta serve Bluefy o un'app nativa.
+  allenamento, con un tocco. In diretta serve l'app per iPhone
+  (`palestra-ios/`).
 - **Su iPhone niente vibrazione**: Apple non la concede alle app web. A fine
   recupero lo schermo lampeggia e suona.
 - **Le istruzioni complete degli esercizi sono in inglese.** In italiano ci sono

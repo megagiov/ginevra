@@ -67,11 +67,14 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M8 9.5H6.5A1.5 1.5 0 0 0 5 11v8.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H16"/><line x1="12" y1="3" x2="12" y2="14"/><polyline points="8.5,6.5 12,3 15.5,6.5"/></symbol>
   <symbol id="i-go" viewBox="0 0 24 24"><polyline points="9,5 16,12 9,19"/></symbol>
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2.5s5.5 5 5.5 10a5.5 5.5 0 0 1-11 0c0-1.8.8-3.4 1.8-4.6.3 1.4 1.2 2.4 2.2 2.4 1.2 0 1.5-1.6 1.5-3.2 0-1.8 0-3.4 0-4.6z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.5l11-2.5v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></symbol>
 </defs></svg>
 
 <header id="topbar">
   <h1 id="view-title">Oggi</h1>
-  <div id="topbar-actions"></div>
+  <div id="topbar-actions">
+    <button class="icon-btn solo-app" data-act="music" type="button" aria-label="Musica"><svg class="ico"><use href="#i-music"/></svg></button>
+  </div>
 </header>
 
 <main id="view" tabindex="-1"></main>
@@ -113,6 +116,7 @@
 <script src="js/seed.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/catalog.js"></script>
+<script src="js/native.js"></script>
 <script src="js/hr.js"></script>
 <script src="js/app.js"></script>
 </body>

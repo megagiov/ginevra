@@ -419,6 +419,24 @@ textarea { min-height: 80px; resize: vertical; }
 .chart.hr .line { stroke: var(--hr); }
 .chart.hr .area { fill: color-mix(in srgb, var(--hr) 16%, transparent); }
 .chart.hr .dot { fill: var(--hr); }
+/* grafico dell'allenamento: fasce numerate per esercizio, picchi delle serie */
+.chart.tall { height: 220px; }
+.chart .band { fill: color-mix(in srgb, var(--fg-muted) 10%, transparent); }
+.chart .band.alt { fill: color-mix(in srgb, var(--fg-muted) 4%, transparent); }
+.chart .band-n { fill: var(--fg-muted); font-size: 11px; font-weight: 700; font-family: var(--font-body); }
+.chart .mark { fill: var(--hr); stroke: var(--bg); stroke-width: 1.5; }
+.hr-legend { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 4px; }
+.hr-legend li { display: flex; gap: var(--s2); align-items: baseline; }
+.hr-legend .n { min-width: 1.6em; font-weight: 700; color: var(--fg-muted); }
+.hr-legend .v { margin-left: auto; color: var(--hr); font-weight: 700; white-space: nowrap; }
+.tag.hr { color: var(--hr); border-color: color-mix(in srgb, var(--hr) 45%, transparent); }
+.hr-sets { color: var(--hr); }
+.big-status { font-size: 1.1em; margin: 0; display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.big-status .ico { color: var(--hr); }
+/* pulsanti che servono solo dentro l'app per iPhone */
+.solo-app { display: none !important; }
+html.nativa .solo-app { display: inline-flex !important; }
+html.nativa .no-app { display: none !important; }
 
 /* ---------- battito cardiaco ---------- */
 

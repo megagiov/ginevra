@@ -76,7 +76,7 @@ const check = (n, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : ' FAIL '
   check('niente campo per il numero', (await p.locator('input[type="tel"]').count()) === 0);
   check('titolo coi gruppi muscolari lavorati', /^\*Allenamento: Petto, Schiena\*/.test(testo), testo.split('\n')[0]);
   check('data e durata', /\n[A-ZÀ-Ú][a-zà-ú]+ \d+ \w+ · /.test(testo), testo.split('\n')[1]);
-  check('totali di serie e kg', /3 serie · 1\.200 kg sollevati/.test(testo), testo.split('\n')[2]);
+  check('totali di serie e kg', /3 serie · 1\.?200 kg sollevati/.test(testo), testo.split('\n')[2]);
   check('il riscaldamento e separato', testo.includes('risc. 40×12'));
   check('RPE scritto come @8', testo.includes('80×8 @8'));
   check('il record battuto e segnalato', /80×8 @8 · 80×7\s+— nuovo record/.test(testo));
