@@ -119,7 +119,7 @@ const HR = (function () {
 
   function takeLive() { const out = live.slice(); live = []; return out; }
   function liveSamples() { return live.slice(); }
-  function resetLive() { live = []; }
+  function resetLive() { live = []; nativeLast = 0; }
 
   /* ---------- statistiche ---------- */
 

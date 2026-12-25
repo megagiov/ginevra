@@ -10,6 +10,8 @@
  *       start   allenamento aperto: l'app fa partire l'allenamento sul Watch
  *       end     allenamento chiuso: l'app lo chiude sul Watch
  *       sync    rimandami i battiti dell'allenamento in corso (dopo un ricarico)
+ *       rest    recupero cominciato, finisce a "until": lo conta anche il Watch
+ *       restStop  recupero saltato
  *       buzz    fine recupero: vibra il telefono e il polso
  *       music   apri il pannello della musica
  *       share   condividi un testo o un file (backup) col menu di iOS
@@ -22,7 +24,7 @@
 const Native = (function () {
   let seq = 0;
   const attese = {};
-  let stato = { watch: 'spento' };     // 'spento' | 'in avvio' | 'attivo' | 'non raggiungibile'
+  let stato = { watch: 'spento' };     // gli altri stati: STATI_WATCH in app.js
   const ascoltatori = [];
 
   function handler() {
@@ -64,10 +66,11 @@ const Native = (function () {
 
   function onStatus(fn) { ascoltatori.push(fn); }
   function watchState() { return stato.watch || 'spento'; }
+  function watchDetail() { return stato.detail || ''; }
 
   // Se la pagina gira dentro l'app, lo segno subito: il CSS mostra i
   // pulsanti che servono solo li' (Musica) e nasconde quelli inutili.
   if (ok()) document.documentElement.classList.add('nativa');
 
-  return { ok, send, request, reply, status, onStatus, watchState };
+  return { ok, send, request, reply, status, onStatus, watchState, watchDetail };
 })();

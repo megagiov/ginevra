@@ -251,8 +251,8 @@ const App = (function () {
       beepArmed = false;
       scheduled = [];
       flash();
-      buzz();
-      setTimeout(stop, 2500);
+      if (!late) buzz();
+      setTimeout(() => { if (!iv) stop(); }, 2500);
     }
 
     function start(seconds) {
@@ -262,12 +262,14 @@ const App = (function () {
       $('#rest-bar').classList.remove('done');
       document.body.classList.add('rest-on');
       scheduleBeep(seconds);
+      Native.send({ type: 'rest', until: endAt });   // lo conta anche il Watch
       paint();
       clearInterval(iv);
       iv = setInterval(paint, 250);
     }
 
     function stop() {
+      if (iv) Native.send({ type: 'restStop' });     // saltato prima della fine
       clearInterval(iv); iv = null;
       cancelBeep();
       const sheet = $('#sheet-rest');
@@ -283,6 +285,7 @@ const App = (function () {
       if (sec > 0) total += sec;
       if (endAt < Date.now()) endAt = Date.now();
       scheduleBeep((endAt - Date.now()) / 1000);
+      Native.send({ type: 'rest', until: endAt });
       paint();
     }
 
@@ -1382,15 +1385,32 @@ const App = (function () {
     return openModal('Battito cardiaco', h + '</div>');
   }
 
+  // Perche' il battito non arriva, in parole semplici (stati da AppModel.swift).
+  const STATI_WATCH = {
+    'in avvio': 'Sto avviando l\u2019allenamento sul Watch\u2026',
+    attivo: 'Il Watch \u00e8 partito: aspetto il primo battito\u2026',
+    'non installata': 'L\u2019app Palestra non \u00e8 installata sul Watch. Sull\u2019iPhone apri l\u2019app Watch, scorri in fondo e tocca Installa accanto a Palestra.',
+    'non abbinato': 'Nessun Apple Watch abbinato a questo iPhone.',
+    permesso: 'Sul Watch manca il permesso di Salute: Impostazioni, Salute, App, Palestra. Consenti tutto e riprova.',
+    errore: 'Il Watch non ha avviato l\u2019allenamento. Chiudi altri allenamenti aperti sull\u2019orologio e riprova.',
+    'non raggiungibile': 'Il Watch non risponde: apri l\u2019app Palestra sull\u2019orologio.'
+  };
+  // Se il Watch non parte lo dico subito, senza aspettare che tocchi il cuore.
+  let watchDetto = '';
+  Native.onStatus((s) => {
+    const guaio = ['non installata', 'non abbinato', 'permesso', 'errore', 'non raggiungibile'].indexOf(s.watch) !== -1;
+    if (guaio && state.session && watchDetto !== s.watch) toast('Battito: ' + STATI_WATCH[s.watch], true);
+    watchDetto = guaio ? s.watch : '';
+  });
+
   function hrOptionsNativo() {
     const w = Native.watchState();
     const live = HR.nativeLive();
     let h = '<div class="stack">';
     h += '<p class="big-status">' + (live
       ? icon('heart', 'sm') + ' Apple Watch collegato: <b>' + (HR.bpm() || '--') + ' bpm</b>'
-      : w === 'in avvio' ? 'Sto avviando l\u2019allenamento sul Watch\u2026'
-      : w === 'non raggiungibile' ? 'Il Watch non risponde: apri l\u2019app Palestra sull\u2019orologio.'
-      : 'Il battito arriva quando c\u2019\u00e8 un allenamento aperto.') + '</p>';
+      : STATI_WATCH[w] || 'Il battito arriva quando c\u2019\u00e8 un allenamento aperto.') + '</p>';
+    if (!live && Native.watchDetail()) h += '<p class="muted small">Dettaglio: ' + esc(Native.watchDetail()) + '</p>';
     if (state.session) {
       h += '<button class="btn primary wide" data-act="watch-start" type="button">' + icon('heart', 'sm') +
         (live ? ' Riavvia sul Watch' : ' Avvia sul Watch') + '</button>';

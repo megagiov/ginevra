@@ -140,6 +140,24 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   check('"Altre app" usa il menu di iOS', (await msg('share')).length === 1);
   await p.locator('#modal-close').click();
 
+  console.log('\n== il Watch non parte: si dice perche ==');
+  await p.evaluate(() => { window.__msg = []; });
+  await p.locator('#tabbar button[data-view="oggi"]').click(); await p.waitForTimeout(400);
+  await p.locator('.ex-row').nth(0).click(); await p.waitForTimeout(500);
+  await p.locator('[data-act="log-save"]').click(); await p.waitForTimeout(900);
+  const rec = await msg('rest');
+  check('il recupero va anche al Watch', rec.length === 1 && rec[0].until > Date.now(), JSON.stringify(rec));
+  await p.evaluate(() => Native.status({ watch: 'non installata', detail: 'prova' }));
+  await p.waitForTimeout(200);
+  check('avviso: non installata', /non .* installata sul Watch/.test(await p.locator('#toast').innerText()));
+  await p.locator('[data-act="close-log"]').click(); await p.waitForTimeout(400);
+  await p.locator('#rest-skip').click(); await p.waitForTimeout(200);
+  check('saltato il recupero, si ferma anche sul Watch', (await msg('restStop')).length === 1);
+  await p.locator('[data-act="hr-options"]').first().click(); await p.waitForTimeout(400);
+  const spiega = await p.locator('#modal-body').innerText();
+  check('il cuore spiega cosa fare', /tocca Installa/.test(spiega) && /prova/.test(spiega), spiega.slice(0, 160));
+  await p.locator('#modal-close').click(); await p.waitForTimeout(300);
+
   console.log('\n== fine recupero ==');
   await p.evaluate(() => { window.__msg = []; });
   await p.locator('#tabbar button[data-view="impostazioni"]').click(); await p.waitForTimeout(600);
