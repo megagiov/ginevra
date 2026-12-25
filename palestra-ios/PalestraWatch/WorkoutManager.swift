@@ -12,6 +12,8 @@ final class WorkoutManager: NSObject, ObservableObject {
     @Published var running = false
     @Published var startDate: Date?
     @Published var calories: Int = 0
+    @Published var problem: String?             // perche' non parte, in parole semplici
+    @Published var restEnd: Date?               // fine del recupero in corso
 
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -19,6 +21,12 @@ final class WorkoutManager: NSObject, ObservableObject {
     private var pending: [[Double]] = []        // battiti non ancora arrivati al telefono
     private var safetyTimer: Timer?
     private var didSetup = false
+    private var starting = false                // sto chiedendo i permessi
+    private var restartAfterEnd = false         // "start" arrivato mentre chiudevo quello prima
+    private var ending = false
+    private var restTimer: Timer?
+    private var lastBuzz = Date.distantPast
+    private var lastSampleDate = Date.distantPast
 
     private let heartRateType = HKQuantityType(.heartRate)
     private let energyType = HKQuantityType(.activeEnergyBurned)
@@ -31,20 +39,42 @@ final class WorkoutManager: NSObject, ObservableObject {
             WCSession.default.delegate = self
             WCSession.default.activate()
         }
-        requestAuthorization()
     }
 
-    func requestAuthorization() {
+    /// Chiede i permessi e aspetta la risposta: un allenamento avviato prima
+    /// del permesso non misura il battito.
+    private func authorize() async -> Bool {
         let share: Set<HKSampleType> = [HKObjectType.workoutType(), heartRateType, energyType]
         let read: Set<HKObjectType> = [heartRateType, energyType, HKObjectType.workoutType()]
-        store.requestAuthorization(toShare: share, read: read) { _, _ in }
+        try? await store.requestAuthorization(toShare: share, read: read)
+        return store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
     }
 
     // MARK: - avvio e fine
 
     func start(configuration: HKWorkoutConfiguration? = nil) {
         setup()
-        guard session == nil else { return }
+        if session != nil {
+            if ending { restartAfterEnd = true } else { tell(["state": "attivo"]) }
+            return
+        }
+        guard !starting else { return }
+        starting = true
+        problem = nil
+        Task {
+            let allowed = await authorize()
+            starting = false
+            guard session == nil else { return }
+            if allowed {
+                begin(configuration: configuration)
+            } else {
+                problem = "Manca il permesso di Salute. Sul Watch: Impostazioni > Salute > App > Palestra."
+                tell(["state": "permesso"])
+            }
+        }
+    }
+
+    private func begin(configuration: HKWorkoutConfiguration?) {
         let config = configuration ?? {
             let c = HKWorkoutConfiguration()
             c.activityType = .traditionalStrengthTraining
@@ -63,6 +93,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             startDate = now
             calories = 0
             pending = []
+            ending = false
+            lastSampleDate = .distantPast
             s.startActivity(with: now)
             b.beginCollection(withStart: now) { _, _ in }
             running = true
@@ -74,6 +106,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             }
         } catch {
             running = false
+            problem = "Il Watch non ha avviato l'allenamento. Chiudi altri allenamenti aperti e riprova."
+            tell(["state": "errore"])
         }
     }
 
@@ -82,8 +116,13 @@ final class WorkoutManager: NSObject, ObservableObject {
         store.recoverActiveWorkoutSession { s, _ in
             Task { @MainActor in
                 guard let s else { return }
+                let b = s.associatedWorkoutBuilder()
+                // Dopo un riavvio la sorgente dei dati va rimessa, se no il
+                // battito non riparte.
+                b.dataSource = HKLiveWorkoutDataSource(healthStore: self.store,
+                                                       workoutConfiguration: s.workoutConfiguration)
                 self.session = s
-                self.builder = s.associatedWorkoutBuilder()
+                self.builder = b
                 s.delegate = self
                 self.builder?.delegate = self
                 self.startDate = s.startDate
@@ -95,11 +134,13 @@ final class WorkoutManager: NSObject, ObservableObject {
     func end() {
         safetyTimer?.invalidate()
         safetyTimer = nil
-        guard let s = session else { return }
+        guard let s = session, !ending else { return }
+        ending = true
         s.end()
     }
 
     private func finished(at date: Date) {
+        guard session != nil else { return }
         let b = builder
         b?.endCollection(withEnd: date) { _, _ in
             b?.finishWorkout { _, _ in }
@@ -107,9 +148,15 @@ final class WorkoutManager: NSObject, ObservableObject {
         session = nil
         builder = nil
         running = false
+        ending = false
         bpm = nil
+        stopRest()
         flush()
         tell(["state": "finito"])
+        if restartAfterEnd {
+            restartAfterEnd = false
+            start()
+        }
     }
 
     // MARK: - dati in arrivo
@@ -117,10 +164,16 @@ final class WorkoutManager: NSObject, ObservableObject {
     private func collected(_ types: Set<HKSampleType>) {
         guard let b = builder else { return }
         if types.contains(heartRateType),
-           let q = b.statistics(for: heartRateType)?.mostRecentQuantity() {
+           let stats = b.statistics(for: heartRateType),
+           let q = stats.mostRecentQuantity() {
             let v = q.doubleValue(for: bpmUnit).rounded()
             bpm = Int(v)
-            send(bpm: v, at: Date())
+            // l'ora della misura, non quella in cui arriva qui
+            let when = stats.mostRecentQuantityDateInterval()?.start ?? Date()
+            if when > lastSampleDate {
+                lastSampleDate = when
+                send(bpm: v, at: when)
+            }
         }
         if types.contains(energyType),
            let q = b.statistics(for: energyType)?.sumQuantity() {
@@ -160,23 +213,67 @@ final class WorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    /// Lo stato vale solo adesso: se il telefono non sente non lo accodo,
+    /// arriverebbe vecchio.
     private func tell(_ message: [String: Any]) {
         let s = WCSession.default
-        guard s.activationState == .activated else { return }
-        if s.isReachable {
-            s.sendMessage(message, replyHandler: nil, errorHandler: nil)
-        } else {
-            s.transferUserInfo(message)
+        guard s.activationState == .activated, s.isReachable else { return }
+        s.sendMessage(message, replyHandler: nil, errorHandler: nil)
+    }
+
+    fileprivate func connected() {
+        if running { tell(["state": "attivo"]) }
+        flush()
+    }
+
+    /// sent = quando il telefono ha mandato il comando; until = fine recupero.
+    fileprivate func command(_ cmd: String, sent: Date, until: Date?) {
+        switch cmd {
+        case "start":
+            start()
+        case "end":
+            // Un "termina" rimasto in coda non deve chiudere un allenamento
+            // cominciato dopo.
+            restartAfterEnd = false
+            if let start = startDate, sent < start { return }
+            end()
+        case "rest":
+            if let until { startRest(until: until) }
+        case "restStop":
+            stopRest()
+        case "buzz":
+            buzz()
+        default:
+            break
         }
     }
 
-    fileprivate func command(_ cmd: String) {
-        switch cmd {
-        case "start": start()
-        case "end": end()
-        case "buzz": WKInterfaceDevice.current().play(.notification)
-        default: break
+    // MARK: - recupero
+
+    /// Il conto alla rovescia gira qui: il polso vibra anche se il telefono e'
+    /// bloccato o se stai usando un'altra app.
+    private func startRest(until: Date) {
+        stopRest()
+        let left = until.timeIntervalSinceNow
+        guard running, left > 0 else { return }
+        restEnd = until
+        restTimer = Timer.scheduledTimer(withTimeInterval: left, repeats: false) { _ in
+            Task { @MainActor in WorkoutManager.shared.buzz() }
         }
+    }
+
+    private func stopRest() {
+        restTimer?.invalidate()
+        restTimer = nil
+        restEnd = nil
+    }
+
+    /// Una vibrazione sola, anche se l'avviso arriva pure dal telefono.
+    private func buzz() {
+        stopRest()
+        guard Date().timeIntervalSince(lastBuzz) > 5 else { return }
+        lastBuzz = Date()
+        WKInterfaceDevice.current().play(.notification)
     }
 }
 
@@ -204,20 +301,27 @@ extension WorkoutManager: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate
 // MARK: - WatchConnectivity
 
 extension WorkoutManager: WCSessionDelegate {
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in self.connected() }
+    }
+
+    nonisolated private func received(_ m: [String: Any]) {
+        guard let cmd = m["cmd"] as? String else { return }
+        let sent = (m["sent"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
+        let until = (m["until"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+        Task { @MainActor in self.command(cmd, sent: sent, until: until) }
+    }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        guard let cmd = message["cmd"] as? String else { return }
-        Task { @MainActor in self.command(cmd) }
+        received(message)
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard let cmd = userInfo["cmd"] as? String else { return }
-        Task { @MainActor in self.command(cmd) }
+        received(userInfo)
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         guard session.isReachable else { return }
-        Task { @MainActor in self.flush() }
+        Task { @MainActor in self.connected() }
     }
 }

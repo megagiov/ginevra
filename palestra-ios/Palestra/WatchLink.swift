@@ -6,7 +6,9 @@ import WatchConnectivity
 /// Dal Watch arrivano:  ["bpm": 132, "t": millisecondi]
 ///                      ["batch": [[t, bpm], ...]]   battiti arretrati
 ///                      ["state": "attivo" | "finito"]
-/// Al Watch vanno:      ["cmd": "start" | "end" | "buzz"]
+///                      (o "permesso" | "errore" se non e' partito)
+/// Al Watch vanno:      ["cmd": "start" | "end" | "buzz" | "rest" | "restStop",
+///                       "sent": millisecondi, "until": fine del recupero]
 final class WatchLink: NSObject, WCSessionDelegate {
     private weak var model: AppModel?
 
@@ -19,7 +21,23 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
     }
 
-    func send(_ message: [String: Any]) {
+    /// Perche' il Watch non puo' rispondere, se si sa gia'. nil = tutto a posto.
+    var obstacle: String? {
+        guard WCSession.isSupported() else { return "non abbinato" }
+        let s = WCSession.default
+        guard s.activationState == .activated else { return nil }
+        if !s.isPaired { return "non abbinato" }
+        if !s.isWatchAppInstalled { return "non installata" }
+        return nil
+    }
+
+    func send(_ command: [String: Any]) {
+        var message = command
+        message["sent"] = (Date().timeIntervalSince1970 * 1000).rounded()
+        send(stamped: message)
+    }
+
+    private func send(stamped message: [String: Any]) {
         guard WCSession.isSupported() else { return }
         let s = WCSession.default
         guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }

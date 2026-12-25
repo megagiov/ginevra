@@ -112,6 +112,12 @@ chiesto anche volume e musica. Com'e' fatta:
 
 ## Cose in sospeso
 
+0. **Revisione del 26 dicembre (app 1.1, build 2)**: permesso Salute prima
+   dell'avvio, "end" con orario, stati spiegati (STATI_WATCH), recupero contato
+   dal Watch. Non ancora compilata su Xcode. L'app non era mai arrivata sul
+   Watch vero (la foto era un simulatore): si passa a TestFlight. Rimandati:
+   backup automatico su iCloud (serve un permesso in piu' nella firma) e
+   sessione Watch "mirrored" al posto di WatchConnectivity.
 1. **Prima installazione dell'app iPhone + Watch** dal Mac dell'utente:
    aspettare il suo esito (errori di Xcode, permessi, Watch che parte o no).
 2. **Spostamento sull'hosting di startupmoda.com** (WordPress su Aruba).

@@ -9,38 +9,46 @@ le cose che una pagina web non può fare:
 - **Grafico di tutto l'allenamento.** A fine allenamento l'app legge da Salute
   il battito completo. Nello Storico trovi il grafico con una fascia
   numerata per ogni esercizio e un punto sul picco di ogni serie.
-- **Vibrazione a fine recupero**, sul telefono e sul polso.
+- **Recupero sul polso.** Il Watch mostra il conto alla rovescia e vibra alla
+  fine, anche col telefono bloccato. Senza Watch avvisa una notifica.
 - **Musica.** Il pulsante con la nota in alto a destra apre il volume, la
   scelta dell'uscita (AirPods, casse), i comandi di Apple Music con playlist e
   brani, e le scorciatoie per Spotify e YouTube Music. Sul Watch la terza
   pagina ("In riproduzione") comanda qualunque app di musica.
 - **Schermo sempre acceso**, gestito da iOS.
 
-## Installarla (una volta, dal Mac)
+## Installarla con TestFlight (consigliato)
 
-Serve: il Mac con **Xcode** (gratis sull'App Store), l'account sviluppatore
-Apple, l'iPhone col cavo e il Watch abbinato.
+L'app del Watch arriva insieme a quella dell'iPhone: non serve registrare il
+Watch ne' attivare la Modalita' sviluppatore.
 
-1. **Scarica il progetto.** In Xcode: *Clone Git Repository…* (oppure menu
-   *Integrate → Clone…*), indirizzo `https://github.com/megagiov/ginevra`,
-   ramo `claude/adoring-albattani-e4rjgx`.
-2. **Apri** `palestra-ios/Palestra.xcodeproj`.
-3. **Firma.** Clicca su *Palestra* in alto a sinistra → scheda *Signing &
-   Capabilities*. Per **Palestra** e per **PalestraWatch** scegli in *Team* il
-   tuo account sviluppatore.
-   - Se Xcode dice che l'identificativo è già usato: *Build Settings* del
-     progetto, cerca `BUNDLE_ID_BASE` e metti per esempio
-     `com.tuonome.palestra`. Si cambia lì una volta sola, vale per tutte e due.
-4. **Collega l'iPhone** col cavo e sbloccalo. La prima volta su iPhone:
-   *Impostazioni → Privacy e sicurezza → Modalità sviluppatore* → attiva e
-   riavvia. Fai lo stesso sul Watch (*Impostazioni → Privacy e sicurezza →
-   Modalità sviluppatore*).
-5. In alto in Xcode scegli il tuo **iPhone** come destinazione e premi **▶**.
-   L'app si installa sull'iPhone. Quella del Watch arriva da sola dopo un
-   minuto o due; se non arriva, apri l'app *Watch* sull'iPhone → *Palestra* →
-   *Installa*.
-6. **Primo avvio:** consenti Salute (battito e allenamenti) sia sull'iPhone
-   sia sul Watch, e Musica sull'iPhone.
+1. **Apri** `Palestra.xcodeproj`. In *Signing & Capabilities* scegli il *Team*
+   per **Palestra** e per **PalestraWatch**.
+2. **Crea la scheda dell'app** su appstoreconnect.apple.com: *App → + → Nuova
+   app*, piattaforma iOS, bundle ID `com.megagiov.palestra`, SKU `palestra`.
+   Il nome deve essere libero su tutto l'App Store (es. "Palestra Marco").
+3. In Xcode, in alto: schema **Palestra**, destinazione **Any iOS Device**.
+4. Menu *Product → Archive*. Alla fine: *Distribute App → TestFlight Internal
+   Only → Distribute*.
+5. Su App Store Connect, scheda *TestFlight*: crea un gruppo di test interno e
+   aggiungi la tua email. Devi essere un utente dell'account: se non lo sei,
+   ti invita il titolare da *Utenti e accessi*.
+6. **Elimina dall'iPhone l'app installata prima da Xcode solo dopo aver
+   esportato il backup**, se TestFlight non riesce a sostituirla.
+7. Sull'iPhone installa **TestFlight** dall'App Store, accetta l'invito e
+   installa Palestra. Sul Watch arriva da sola; se no: app *Watch* → in fondo →
+   *Installa* accanto a Palestra.
+8. Apri Palestra **una volta sul Watch** e una sull'iPhone, e consenti Salute.
+
+Ogni versione dura 90 giorni. Per caricarne una nuova alza il numero *Build*
+(`CURRENT_PROJECT_VERSION`) in tutti e due i target e ripeti i passi 3 e 4.
+
+## Installarla dal cavo (in alternativa)
+
+Il Watch deve comparire in Xcode, *Window → Devices and Simulators*, sotto
+l'iPhone. I nomi generici tipo "Apple Watch Ultra 3 (49mm)" sono simulatori.
+Se sul Watch esce "impossibile verificare l'integrita'", di solito il Watch
+non e' registrato nell'account sviluppatore: usa TestFlight.
 
 ## Portare dentro i tuoi allenamenti
 
@@ -67,11 +75,8 @@ Da quel momento usa l'app nuova. Puoi togliere dalla Home quella vecchia.
 ## Aggiornamenti
 
 Le schermate arrivano dalla pagina pubblicata, quindi le novità della
-Palestra arrivano da sole, senza reinstallare. Bisogna rifare il passo 5 solo
+Palestra arrivano da sole, senza reinstallare. Bisogna ricaricare l'app solo
 quando cambia questa cartella (`palestra-ios/`).
-
-Con l'account sviluppatore a pagamento l'app installata da Xcode dura un
-anno. Dopo, ripeti il passo 5, oppure passiamo a TestFlight.
 
 ## Limiti di Apple
 

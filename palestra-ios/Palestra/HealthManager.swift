@@ -8,17 +8,21 @@ final class HealthManager {
 
     func requestAuthorization() {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
-        let read: Set<HKObjectType> = [heartRateType, HKObjectType.workoutType()]
+        // Gli stessi permessi dell'app sul Watch.
+        let energy = HKQuantityType(.activeEnergyBurned)
+        let share: Set<HKSampleType> = [HKObjectType.workoutType(), heartRateType, energy]
+        let read: Set<HKObjectType> = [heartRateType, energy, HKObjectType.workoutType()]
         store.requestAuthorization(toShare: share, read: read) { _, _ in }
     }
 
     /// Apre l'app Palestra sul Watch e le fa partire un allenamento di forza.
-    func startWatchApp(completion: @escaping (Bool) -> Void) {
+    func startWatchApp(completion: @escaping (Bool, String) -> Void) {
         let config = HKWorkoutConfiguration()
         config.activityType = .traditionalStrengthTraining
         config.locationType = .indoor
-        store.startWatchApp(with: config) { ok, _ in completion(ok) }
+        store.startWatchApp(with: config) { ok, error in
+            completion(ok, error?.localizedDescription ?? "")
+        }
     }
 
     /// Tutti i battiti fra due orari, come [[millisecondi, bpm]].

@@ -32,10 +32,20 @@ struct HeartPage: View {
                         .font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
                     Image(systemName: "heart.fill").foregroundStyle(.red).font(.title2)
                 }
-                Text("\(workout.calories) kcal").foregroundStyle(.secondary)
+                if let end = workout.restEnd {
+                    HStack(spacing: 6) {
+                        Text("Recupero")
+                        Text(timerInterval: Date()...max(Date(), end), countsDown: true)
+                            .monospacedDigit()
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                } else {
+                    Text("\(workout.calories) kcal").foregroundStyle(.secondary)
+                }
             } else {
                 Image(systemName: "dumbbell.fill").font(.largeTitle).foregroundStyle(.orange)
-                Text("Si avvia da solo quando apri un allenamento sull'iPhone.")
+                Text(workout.problem ?? "Si avvia da solo quando apri un allenamento sull'iPhone.")
                     .multilineTextAlignment(.center)
                     .font(.footnote)
                     .foregroundStyle(.secondary)

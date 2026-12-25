@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import HealthKit
+import UserNotifications
 
 /// Il centro dell'app: riceve i messaggi dalla pagina, parla col Watch e con
 /// Salute, e rimanda alla pagina battiti e risposte.
@@ -18,6 +19,8 @@ final class AppModel: ObservableObject {
     private var workoutId: String?
     private var samples: [(t: Double, bpm: Double)] = []
     private var watchState = "spento"
+    private var watchDetail = ""
+    private var restUntil: Double?      // fine del recupero in corso, in millisecondi
 
     init() {
         watch = WatchLink(model: self)
@@ -43,15 +46,30 @@ final class AppModel: ObservableObject {
 
         case "end":
             workoutId = nil
+            restUntil = nil
             save()
             watch.send(["cmd": "end"])
+            cancelRestNotice()
             setWatchState("spento")
 
         case "sync":
             let from = msg["from"] as? Double ?? 0
             let rows = samples.filter { $0.t >= from - 60_000 }.map { [$0.t, $0.bpm] }
             call("HR.nativeSamples(\(json(rows)))")
-            call("Native.status({ watch: \(json(watchState)) })")
+            setWatchState(watchState, detail: watchDetail)
+
+        case "rest":
+            // Recupero cominciato (o allungato): lo conta anche il Watch.
+            if let until = msg["until"] as? Double {
+                restUntil = until
+                watch.send(["cmd": "rest", "until": until])
+                scheduleRestNotice(at: Date(timeIntervalSince1970: until / 1000))
+            }
+
+        case "restStop":
+            restUntil = nil
+            watch.send(["cmd": "restStop"])
+            cancelRestNotice()
 
         case "buzz":
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -88,12 +106,18 @@ final class AppModel: ObservableObject {
     // MARK: - Watch
 
     private func startOnWatch() {
+        if let obstacle = watch.obstacle {
+            setWatchState(obstacle)
+            return
+        }
         setWatchState("in avvio")
         // Apre l'app sul Watch e le passa l'allenamento da far partire.
-        health.startWatchApp { [weak self] ok in
+        health.startWatchApp { [weak self] ok, reason in
             Task { @MainActor in
                 guard let self else { return }
-                if !ok && self.watchState == "in avvio" { self.setWatchState("non raggiungibile") }
+                if !ok && self.watchState == "in avvio" {
+                    self.setWatchState(self.watch.obstacle ?? "non raggiungibile", detail: reason)
+                }
             }
         }
         // Se l'app sul Watch e' gia' aperta basta il messaggio.
@@ -114,12 +138,47 @@ final class AppModel: ObservableObject {
     }
 
     func watchSays(state: String) {
-        setWatchState(state == "attivo" ? "attivo" : "spento")
+        setWatchState(state == "finito" ? "spento" : state)
     }
 
-    private func setWatchState(_ s: String) {
+    private func setWatchState(_ s: String, detail: String = "") {
+        // Alla prima serie il recupero comincia mentre il Watch si sta ancora
+        // avviando: appena e' pronto glielo rimando.
+        if s == "attivo", watchState != "attivo", let until = restUntil,
+           until > Date().timeIntervalSince1970 * 1000 {
+            watch.send(["cmd": "rest", "until": until])
+            cancelRestNotice()
+        }
         watchState = s
-        call("Native.status({ watch: \(json(s)) })")
+        watchDetail = detail
+        call("Native.status({ watch: \(json(s)), detail: \(json(detail)) })")
+    }
+
+    // MARK: - fine recupero
+
+    /// Senza Watch attivo, a fine recupero avvisa una notifica del telefono:
+    /// si vede solo se Palestra non e' aperta davanti. Col Watch attivo vibra
+    /// il polso, e la notifica sarebbe un doppione.
+    private func scheduleRestNotice(at date: Date) {
+        cancelRestNotice()
+        let left = date.timeIntervalSinceNow
+        guard watchState != "attivo", left > 1 else { return }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Recupero finito"
+            content.body = "Tocca a te: prossima serie."
+            content.sound = .default
+            let wait = date.timeIntervalSinceNow
+            guard wait > 1 else { return }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "recupero", content: content, trigger: trigger))
+        }
+    }
+
+    private func cancelRestNotice() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["recupero"])
     }
 
     private func add(t: Double, bpm: Double) {
