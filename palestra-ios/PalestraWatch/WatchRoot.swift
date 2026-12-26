@@ -53,16 +53,7 @@ struct WorkoutPage: View {
                 Button("Continua", role: .cancel) {}
             }
         } else {
-            VStack(spacing: 6) {
-                Image(systemName: "dumbbell.fill").font(.largeTitle).foregroundStyle(.orange)
-                Text(workout.problem ?? "Apri una scheda sull'iPhone e premi Allenati: qui registri le serie.")
-                    .multilineTextAlignment(.center)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Button("Solo battito") { workout.start() }
-                    .tint(.orange)
-            }
-            .padding(.horizontal, 4)
+            StartPage()
         }
     }
 
@@ -75,7 +66,7 @@ struct WorkoutPage: View {
             if let e = log.exercise {
                 SetRow(exercise: e)
             } else {
-                Text("Per le serie apri una scheda sull'iPhone")
+                Text("Solo battito: per le serie parti da una scheda")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

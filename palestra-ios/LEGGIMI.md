@@ -73,8 +73,8 @@ Da quel momento usa l'app nuova. Puoi togliere dalla Home quella vecchia.
 - Sul Watch battito, tempo, **+30** e musica stanno nella stessa schermata.
   La corona regola il volume. Il pulsante rosso a
   sinistra del battito: **Pausa** e **Termina**. Scorrendo di lato: musica grande.
-- La scheda si apre dall'iPhone: aperta quella, puoi metterlo in tasca e
-  registrare tutto dal Watch. Una serie sbagliata si corregge dall'iPhone.
+- Si può partire anche dal Watch: apri Palestra, tocchi una scheda e registri
+  tutto da lì. L'iPhone riceve l'allenamento appena può. Una serie sbagliata si corregge dall'iPhone.
 - Lo schermo del Watch resta acceso, attenuato col polso abbassato, se e'
   attivo *Impostazioni → Schermo e luminosita' → Always On*.
 - Premi *Termina* sull'iPhone: l'allenamento si chiude anche sul Watch e

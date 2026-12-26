@@ -126,7 +126,7 @@ nostra, `js/muscles.js`.
 - **Creare una scheda**: stesso Manuale in modalita' scelta (`state.scelta`).
 - **Watch**: pulsante rosso per Pausa e Termina; Termina chiude anche la pagina.
 - **Approvato e pubblicato il 26 dicembre 2026.**
-- **Serie dal polso (app 1.4, build 7: la 6 tagliava i tasti musica, `NowPlayingView` non si rimpicciolisce)**: la pagina manda `plan` (JSON, solo se
+- **Serie dal polso (app 1.4, build 8 con l'avvio di una scheda dal Watch: `routines` e `wrist` con `start`; la 6 tagliava i tasti musica, `NowPlayingView` non si rimpicciolisce)**: la pagina manda `plan` (JSON, solo se
   cambia); il Watch registra e manda `wrist`; l'iPhone le tiene in coda
   (UserDefaults) finche' la pagina non le ritira con `request('wrist')` e
   conferma con `wristAck`. Id deciso dal Watch (`polso-...`), quindi niente

@@ -1593,12 +1593,12 @@ const App = (function () {
 
   // Le prossime serie di un esercizio, da qui alla fine: la prima e' quella
   // che stai preparando nel pannello, le altre seguono la piramide.
-  function proposte(ex) {
+  function proposte(ex, inPiano) {
     const n = state.sets.filter((x) => x.exerciseId === ex.id && !x.warmup).length;
     const last = state.lastPerf[ex.id];
     const prima = last ? last.sets.filter((x) => !x.warmup) : [];
-    const p = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
-    const d = state.logExId === ex.id && state.logDraft && !state.logDraft.warmup ? state.logDraft : bozza(ex);
+    const p = inPiano || pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const d = state.logExId === ex.id && state.logDraft && !state.logDraft.warmup ? state.logDraft : bozza(ex, inPiano);
     const out = [[d.weight, d.reps]];
     const scarto = prima[n] ? d.weight - prima[n].weight : 0;
     for (let i = n + 1; i < (p ? Number(p.sets) || 1 : 0); i++) {
@@ -1635,11 +1635,38 @@ const App = (function () {
     const cur = state.logExId || (aperto(diUltima) ? ultima : dopo ? dopo.exerciseId : (ex.filter(aperto)[0] || ex[ex.length - 1]).id);
     return JSON.stringify({ session: s.id, cur, ids: state.sets.map((x) => x.id).filter((x) => /^polso-/.test(x)), ex });
   }
-  let pianoMandato = null, pianoTimer = null;
+  // Le schede, pronte per partire dal Watch senza toccare il telefono.
+  function schedePerWatch() {
+    return JSON.stringify(state.routines.map((r) => {
+      const visti = {};
+      return {
+        id: r.id, name: r.name,
+        ex: (r.items || []).filter((i) => {
+          if (!state.exMap[i.exerciseId] || visti[i.exerciseId]) return false;
+          visti[i.exerciseId] = true;
+          return true;
+        }).map((i) => {
+          const e = state.exMap[i.exerciseId];
+          return {
+            id: e.id, name: e.name, unit: e.unit || 'kg', sets: Number(i.sets) || 1, done: 0,
+            rest: state.settings.autoRest ? Number(i.rest) || state.settings.restSeconds : 0,
+            sw: stepFor(e, 'weight'), sr: stepFor(e, 'reps'), next: proposte(e, i)
+          };
+        })
+      };
+    }).filter((r) => r.ex.length));
+  }
+  let pianoMandato = null, pianoTimer = null, schedeMandate = null;
   function avvisaPiano() {
     if (!Native.ok()) return;
     clearTimeout(pianoTimer);
     pianoTimer = setTimeout(() => {
+      // Durante l'allenamento le proposte cambiano a ogni serie: le schede
+      // si rimandano quando e' finito.
+      if (!state.session) {
+        const schede = schedePerWatch();
+        if (schede !== schedeMandate) { schedeMandate = schede; Native.send({ type: 'routines', routines: schede }); }
+      }
       const testo = pianoPerWatch();
       if (testo === pianoMandato) return;
       pianoMandato = testo;
@@ -1665,7 +1692,23 @@ const App = (function () {
     const nuove = [];
     let fine = null;
     const limite = ((state.settings && state.settings.autoCloseMinutes) || 15) * 60000;
-    const una = (x) => DB.get('sessions', x.session).then((s) => {
+    // Scheda scelta sul Watch: l'allenamento nasce qui, con l'id e l'ora del
+    // polso. Se ne era rimasto aperto un altro, si chiude alla sua ultima serie.
+    const avvia = (x) => Promise.all([DB.get('sessions', x.session), DB.activeSession(), DB.listRoutines()]).then((v) => {
+      if (v[0]) return null;
+      const r = v[2].filter((y) => y.id === x.routine)[0];
+      const nuova = {
+        id: x.session, date: new Date(x.t).toISOString().slice(0, 10), name: x.name || 'Allenamento',
+        routineId: r ? r.id : null, startedAt: x.t, endedAt: null, note: '',
+        plan: r ? (r.items || []).map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, rest: i.rest || null, routineId: r.id })) : []
+      };
+      const prima = v[1] ? DB.setsOfSession(v[1].id).then((sets) => {
+        v[1].endedAt = fine && fine.session === v[1].id ? Math.max(v[1].startedAt, fine.t) : lastActivity(v[1], sets);
+        return DB.put('sessions', v[1]);
+      }) : Promise.resolve();
+      return prima.then(() => DB.put('sessions', nuova)).then(() => { HR.resetLive(); });
+    });
+    const una = (x) => x.start ? avvia(x) : DB.get('sessions', x.session).then((s) => {
       if (!s) return null;                               // allenamento cancellato
       if (x.end) {
         if (s.endedAt) return null;
@@ -1793,14 +1836,14 @@ const App = (function () {
   // Cosa proporre per la prossima serie: quella corrispondente dell'ultima
   // volta. Con una piramide 110-130-150-160 la prima serie propone 110, non
   // 160. Se oggi stai usando piu' (o meno) peso, la differenza si mantiene.
-  function bozza(ex) {
+  function bozza(ex, inPiano) {
     const lavoro = (l) => l.filter((x) => !x.warmup);
     const oggi = lavoro(state.sets.filter((x) => x.exerciseId === ex.id));
     const last = state.lastPerf[ex.id];
     const prima = last ? lavoro(last.sets) : [];
     const n = oggi.length;
     const fine = oggi[n - 1];
-    const piano = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const piano = inPiano || pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
     const obiettivo = piano ? parseInt(piano.reps, 10) : 0;
     let peso = 0, reps = obiettivo || (ex.unit === 'time' ? 30 : 8);
     if (prima[n]) {

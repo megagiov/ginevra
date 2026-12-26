@@ -51,6 +51,9 @@ final class AppModel: ObservableObject {
         case "plan":
             watch.send(plan: msg["plan"] as? String ?? "")
 
+        case "routines":
+            watch.send(routines: msg["routines"] as? String ?? "[]")
+
         case "wristAck":
             let ids = msg["ids"] as? [String] ?? []
             wrist.removeAll { ids.contains($0["id"] as? String ?? "") }

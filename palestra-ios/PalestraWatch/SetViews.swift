@@ -182,3 +182,40 @@ struct ExercisePicker: View {
         .navigationTitle("Esercizi")
     }
 }
+
+/// Prima di cominciare: si sceglie la scheda e si parte, senza telefono.
+struct StartPage: View {
+    @EnvironmentObject var workout: WorkoutManager
+    @EnvironmentObject var log: SetLog
+
+    var body: some View {
+        List {
+            if let problem = workout.problem {
+                Text(problem).font(.footnote).foregroundStyle(.orange)
+            }
+            if log.plan != nil {
+                Button { workout.start() } label: {
+                    Label("Continua l'allenamento", systemImage: "play.fill").foregroundStyle(.green)
+                }
+            } else if log.routines.isEmpty {
+                Text("Apri Palestra una volta sull'iPhone: qui arrivano le tue schede.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(log.routines) { r in
+                    Button { log.start(r) } label: {
+                        VStack(alignment: .leading) {
+                            Text(r.name).font(.headline).lineLimit(2)
+                            Text(r.ex.count == 1 ? "1 esercizio" : "\(r.ex.count) esercizi")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Button { workout.start() } label: {
+                Label("Solo battito", systemImage: "heart.fill").foregroundStyle(.red)
+            }
+        }
+    }
+}

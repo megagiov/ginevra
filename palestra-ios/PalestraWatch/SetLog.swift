@@ -22,7 +22,14 @@ struct PlanExercise: Codable, Equatable, Identifiable {
     var next: [[Double]]        // [peso, ripetizioni] delle prossime serie
 }
 
-struct WristSet: Equatable {
+/// Una scheda, per partire dal Watch.
+struct Routine: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var ex: [PlanExercise]
+}
+
+struct WristSet: Codable, Equatable {
     var id: String
     var ex: String
     var weight: Double
@@ -36,6 +43,7 @@ final class SetLog: ObservableObject {
     static let shared = SetLog()
 
     @Published private(set) var plan: WorkoutPlan?
+    @Published private(set) var routines: [Routine] = []
     @Published private(set) var currentId: String?
     @Published private(set) var pending: [WristSet] = []   // non ancora scritte sull'iPhone
     @Published var weight: Double = 0
@@ -46,13 +54,82 @@ final class SetLog: ObservableObject {
     private var pickedAt = Date.distantPast // esercizio scelto a mano qui
     private var loggedAt = Date.distantPast
     private var proposal = ""
+    /// Allenamento nato qui e non ancora arrivato all'iPhone: finche' non lo
+    /// conosce, i suoi programmi (vuoti o di prima) non contano.
+    private var localSession: String?
+
+    // MARK: - memoria (se watchOS chiude l'app durante l'allenamento)
+
+    private struct Saved: Codable {
+        var plan: WorkoutPlan
+        var currentId: String?
+        var pending: [WristSet]
+        var rev: Double
+        var localSession: String?
+    }
+
+    private init() {
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: "routines"), let r = try? JSONDecoder().decode([Routine].self, from: data) {
+            routines = r
+        }
+        if let data = d.data(forKey: "setlog"), let s = try? JSONDecoder().decode(Saved.self, from: data) {
+            plan = s.plan
+            currentId = s.currentId
+            pending = s.pending
+            rev = s.rev
+            localSession = s.localSession
+            propose()
+        }
+    }
+
+    private func save() {
+        let d = UserDefaults.standard
+        guard let plan else {
+            d.removeObject(forKey: "setlog")
+            return
+        }
+        let s = Saved(plan: plan, currentId: currentId, pending: pending, rev: rev, localSession: localSession)
+        if let data = try? JSONEncoder().encode(s) { d.set(data, forKey: "setlog") }
+    }
+
+    // MARK: - schede
+
+    func receive(routines text: String) {
+        let data = Data(text.utf8)
+        guard let r = try? JSONDecoder().decode([Routine].self, from: data), r != routines else { return }
+        routines = r
+        UserDefaults.standard.set(data, forKey: "routines")
+    }
+
+    /// Scheda scelta sul polso: si parte subito, l'iPhone lo sapra' appena
+    /// puo' (la richiesta va in coda come le serie).
+    func start(_ r: Routine) {
+        guard let first = r.ex.first else { return }
+        let now = (Date().timeIntervalSince1970 * 1000).rounded()
+        let id = "polso-" + UUID().uuidString
+        localSession = id
+        rev = max(rev, now)
+        pending = []
+        plan = WorkoutPlan(session: id, cur: first.id, ids: [], ex: r.ex)
+        currentId = first.id
+        pickedAt = .distantPast
+        propose()
+        save()
+        send(["id": "avvio-" + UUID().uuidString, "session": id, "start": true,
+              "routine": r.id, "name": r.name, "t": now])
+        WorkoutManager.shared.start()
+    }
 
     // MARK: - programma
 
     func receive(plan text: String, rev newRev: Double) {
         guard newRev > rev else { return }
+        let decoded = try? JSONDecoder().decode(WorkoutPlan.self, from: Data(text.utf8))
+        if let localSession, decoded?.session != localSession { return }
         rev = newRev
-        guard let p = try? JSONDecoder().decode(WorkoutPlan.self, from: Data(text.utf8)), !p.ex.isEmpty else {
+        localSession = nil
+        guard let p = decoded, !p.ex.isEmpty else {
             clear()
             return
         }
@@ -68,6 +145,7 @@ final class SetLog: ObservableObject {
             || (old?.cur != p.cur && pending.isEmpty && Date().timeIntervalSince(pickedAt) > 60)
         if !known || follow { currentId = p.cur }
         propose()
+        save()
     }
 
     /// Allenamento avviato dall'iPhone: un programma messo da parte torna buono.
@@ -85,6 +163,8 @@ final class SetLog: ObservableObject {
         currentId = nil
         pending = []
         proposal = ""
+        localSession = nil
+        save()
     }
 
     // MARK: - esercizio di adesso
@@ -106,6 +186,7 @@ final class SetLog: ObservableObject {
         currentId = id
         pickedAt = Date()
         propose()
+        save()
         WKInterfaceDevice.current().play(.click)
     }
 
@@ -148,6 +229,7 @@ final class SetLog: ObservableObject {
         WKInterfaceDevice.current().play(.success)
         if e.rest > 0 { WorkoutManager.shared.beginRest(seconds: e.rest) }
         propose()
+        save()
     }
 
     /// "Termina" sul polso. false = l'iPhone non ha un allenamento da chiudere.

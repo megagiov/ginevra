@@ -11,12 +11,16 @@ import WatchConnectivity
 ///                      ["userEnded": true]   "Termina" toccato sul polso
 ///                      ["wrist": {id, session, ex, w, r, t}]  serie dal polso
 ///                      ["wrist": {id, session, t, end}]       fine dal polso
+///                      ["wrist": {id, session, routine, name, t, start}]  scheda
+///                                                  avviata dal polso
 /// Al Watch vanno:      ["cmd": "start" | "end" | "buzz" | "rest" | "restStop",
 ///                       "sent": millisecondi, "until": fine del recupero]
 ///                      ["plan": testo JSON, "rev": millisecondi]  programma
+///                      ["routines": testo JSON]  le schede (solo nel contesto)
 final class WatchLink: NSObject, WCSessionDelegate {
     private weak var model: AppModel?
     private var lastPlan: [String: Any]?
+    private var lastRoutines: String?
 
     init(model: AppModel) {
         self.model = model
@@ -44,11 +48,28 @@ final class WatchLink: NSObject, WCSessionDelegate {
         deliverPlan()
     }
 
+    func send(routines: String) {
+        lastRoutines = routines
+        deliverContext()
+    }
+
+    /// Il contesto e' uno solo e si sostituisce intero: programma e schede
+    /// vanno insieme.
+    private func deliverContext() {
+        guard WCSession.isSupported() else { return }
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+        var context = lastPlan ?? [:]
+        if let lastRoutines { context["routines"] = lastRoutines }
+        guard !context.isEmpty else { return }
+        try? s.updateApplicationContext(context)
+    }
+
     private func deliverPlan() {
+        deliverContext()
         guard let lastPlan, WCSession.isSupported() else { return }
         let s = WCSession.default
         guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
-        try? s.updateApplicationContext(lastPlan)
         if s.isReachable { s.sendMessage(lastPlan, replyHandler: nil, errorHandler: nil) }
     }
 

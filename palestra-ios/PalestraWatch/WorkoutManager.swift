@@ -366,6 +366,9 @@ extension WorkoutManager: WCSessionDelegate {
         if let plan = m["plan"] as? String, let rev = m["rev"] as? Double {
             Task { @MainActor in SetLog.shared.receive(plan: plan, rev: rev) }
         }
+        if let routines = m["routines"] as? String {
+            Task { @MainActor in SetLog.shared.receive(routines: routines) }
+        }
         guard let cmd = m["cmd"] as? String else { return }
         let sent = (m["sent"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
         let until = (m["until"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
