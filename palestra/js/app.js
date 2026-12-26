@@ -24,6 +24,9 @@ const App = (function () {
     progressMetric: 'top',
     // Ricerca nel catalogo: resta com'era quando ci torni.
     pick: { tab: 'mine', q: '', muscle: '', eq: '', scroll: 0 },
+    man: { g: '', q: '', eq: '', mu: '', fav: '', max: 40 },   // Manuale: gruppo, ricerca, attrezzo, muscolo, elenco (pref | miei)
+    scelta: null,          // scheda in preparazione: { nome, routineId, ids: [] }
+    piano: {},             // scelte del piano pronto in preparazione
     scrollByView: {},
     lastView: null
   };
@@ -125,6 +128,16 @@ const App = (function () {
       if (it && it.img.length) return Catalog.imageUrl(it.img[0]);
     }
     return '';
+  }
+
+  // Dove la foto non c'e' (esercizi aggiunti a mano o creati da te) si vede
+  // la figura col muscolo che lavora.
+  const MUSCOLO_DI = { Gambe: 'Quadricipiti', Schiena: 'Dorsali', Braccia: 'Bicipiti', Core: 'Addominali' };
+  function figuraPer(muscolo, cls) {
+    const m = MUSCOLO_DI[muscolo] || muscolo;
+    return Muscles.has(m)
+      ? '<span class="' + cls + ' ph fig">' + Muscles.tile(m) + '</span>'
+      : '<span class="' + cls + ' ph">' + icon('dumbbell') + '</span>';
   }
 
   /* ================= timer di recupero ================= */
@@ -233,8 +246,14 @@ const App = (function () {
       // si vede anche mentre registri la serie dopo.
       const sheet = $('#sheet-rest');
       if (sheet) {
-        sheet.hidden = false;
+        sheet.hidden = !!$('#c-rest');      // con la scheda lo dice il cerchio
         sheet.textContent = 'Recupero ' + mmss(left);
+      }
+      const c = $('#c-rest');
+      if (c) {
+        c.classList.add('va');
+        c.style.setProperty('--p', total > 0 ? Math.max(0, Math.min(1, left / total)) : 0);
+        c.querySelector('b').textContent = mmss(left);
       }
       if (left <= 0) finish(false);
     }
@@ -274,6 +293,12 @@ const App = (function () {
       cancelBeep();
       const sheet = $('#sheet-rest');
       if (sheet) sheet.hidden = true;
+      const c = $('#c-rest');
+      if (c) {
+        c.classList.remove('va');
+        c.style.setProperty('--p', 1);
+        c.querySelector('b').textContent = mmss(recuperoDi(state.logExId));
+      }
       $('#rest-bar').hidden = true;
       $('#rest-bar').classList.remove('done');
       document.body.classList.remove('rest-on');
@@ -325,7 +350,7 @@ const App = (function () {
         vibrazione: canVibrate() };
     }
 
-    return { start, stop, adjust, setUntil, unlock, resync, test, canVibrate, reset: () => { ctxMode = null; } };
+    return { start, stop, adjust, setUntil, running: () => !!iv, unlock, resync, test, canVibrate, reset: () => { ctxMode = null; } };
   })();
 
   /* ================= schermo acceso ================= */
@@ -573,10 +598,21 @@ const App = (function () {
       '<button class="btn danger" data-act="end-session" type="button">Termina</button></section>';
   }
 
+  function riepilogoCard(r) {
+    const x = state.riepilogo;
+    if (!x || x.id !== r.id) return '';
+    return '<section class="card riepilogo"><h3>Bel lavoro</h3><div class="stats">' +
+      '<div><b>' + fmtDur(x.durata) + '</b><span>durata</span></div>' +
+      '<div><b>' + x.serie + '</b><span>serie, ' + x.esercizi + (x.esercizi === 1 ? ' esercizio' : ' esercizi') + '</span></div>' +
+      '<div><b>' + num(x.kg) + '</b><span>kg totali</span></div></div>' +
+      (x.record.length ? '<p class="rec">' + icon('star', 'sm') + ' Record: ' + esc(x.record.join(', ')) + '</p>' : '') +
+      '<button class="btn wide share-btn" data-act="session-share" data-id="' + x.id + '" type="button">' + icon('share', 'sm') + ' Manda al personal</button></section>';
+  }
+
   function resumeBar() {
     const r = state.resumable;
     const quando = fmtTime(r.endedAt);
-    return '<section class="session-bar resume"><div class="sb-main">' +
+    return riepilogoCard(r) + '<section class="session-bar resume"><div class="sb-main">' +
       '<b>Allenamento chiuso alle ' + quando + '</b>' +
       '<span class="muted small">' + (r.autoClosed ? 'chiuso da solo per inattivit\u00e0' : 'chiuso da te') +
       ' · lo riprendi da dove eri</span></div>' +
@@ -686,7 +722,7 @@ const App = (function () {
     return '<li class="ex-row" data-act="open-log" data-id="' + ex.id + '">' +
       (thumb
         ? '<img class="ex-thumb" src="' + esc(thumb) + '" alt="" loading="lazy" decoding="async">'
-        : '<span class="ex-thumb ph">' + icon('dumbbell') + '</span>') +
+        : figuraPer(ex.muscle, 'ex-thumb')) +
       '<span class="ex-row-main">' +
         '<span class="ex-name">' + esc(ex.name) + '</span>' +
         '<span class="ex-last">' + esc(riga) + '</span>' +
@@ -708,6 +744,7 @@ const App = (function () {
 
     let h = state.session ? sessionBar() : '';
     h += '<button class="btn primary wide" data-act="routine-new" type="button">' + icon('plus') + ' Nuova scheda</button>';
+    h += '<button class="btn wide big-search" data-act="piani" type="button">' + icon('flame') + ' Piani pronti</button>';
     if (!state.routines.length) return h + '<p class="empty">Nessuna scheda. Creane una con gli esercizi che ripeti sempre.</p>';
 
     h += '<ul class="ex-list">';
@@ -741,6 +778,7 @@ const App = (function () {
         : '') +
       '</div>';
     h += '<h2 class="scheda-title">' + esc(r.name) + '</h2>';
+    if (!modifica) h += schedaTesta(items);
 
     if (modifica) return h + schedaModifica(r);
 
@@ -759,6 +797,23 @@ const App = (function () {
     return h;
   }
 
+  // Quanto manca e quanto dura: 40 secondi a serie piu' il tuo recupero.
+  function schedaTesta(items) {
+    let serie = 0, fatte = 0, secondi = 0;
+    items.forEach((it) => {
+      const n = Number(it.sets) || 1;
+      secondi += n * (40 + (Number(it.rest) || state.settings.restSeconds));
+      serie += n;
+      fatte += Math.min(n, state.sets.filter((x) => x.exerciseId === it.exerciseId && !x.warmup).length);
+    });
+    const min = Math.max(5, Math.round(secondi / 60 / 5) * 5);
+    const durata = min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
+    const pct = serie ? Math.round(fatte / serie * 100) : 0;
+    return '<div class="scheda-testa"><div class="cerchio piccolo" style="--p:' + (pct / 100) + '"><b>' + pct + '%</b></div>' +
+      '<div><b>' + items.length + (items.length === 1 ? ' esercizio' : ' esercizi') + ' \u00b7 ' + serie + ' serie</b>' +
+      '<span class="muted">circa ' + durata + '</span></div></div>';
+  }
+
   function schedaRow(r, it) {
     const ex = state.exMap[it.exerciseId];
     const thumb = thumbFor(ex);
@@ -773,7 +828,7 @@ const App = (function () {
       '" data-ex="' + ex.id + '">' +
       (thumb
         ? '<img class="ex-thumb" src="' + esc(thumb) + '" alt="" loading="lazy" decoding="async">'
-        : '<span class="ex-thumb ph">' + icon('dumbbell') + '</span>') +
+        : figuraPer(ex.muscle, 'ex-thumb')) +
       '<span class="ex-row-main">' +
         '<span class="ex-name">' + esc(ex.name) + '</span>' +
         '<span class="ex-last">' + esc(it.sets) + ' × ' + esc(it.reps) + '</span>' +
@@ -783,26 +838,39 @@ const App = (function () {
       '<span class="ex-go">' + icon('go') + '</span></li>';
   }
 
+  const REPS = ['5', '6-8', '8-10', '8-12', '10-12', '12-15', '15-20', 'max'];
+  const PAUSE = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+  const SECONDI = ['20', '30', '45', '60', '90', '120', '300', '600'];
+
   function schedaModifica(r) {
     let h = '';
     if (!(r.items || []).length) {
       h += '<p class="muted">Ancora nessun esercizio: aggiungi quelli che fai sempre.</p>';
     } else {
-      h += '<ol class="list ordered">';
+      h += '<ol class="mod-lista">';
       r.items.forEach((it, i) => {
         const ex = state.exMap[it.exerciseId];
-        h += '<li><div style="flex:1;min-width:0"><b>' + esc(ex ? ex.name : 'Esercizio rimosso') + '</b>' +
-          '<div class="muted small">' + esc(it.sets) + ' × ' + esc(it.reps) + '</div></div><div class="row gap">' +
-          '<button class="icon-btn" data-act="item-up" data-id="' + r.id + '" data-i="' + i + '" aria-label="Su" type="button"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
-          '<button class="icon-btn" data-act="item-down" data-id="' + r.id + '" data-i="' + i + '" aria-label="Giu" type="button"' + (i === r.items.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
-          '<button class="icon-btn" data-act="item-edit" data-id="' + r.id + '" data-i="' + i + '" aria-label="Serie e ripetizioni" type="button">' + icon('pencil') + '</button>' +
-          '<button class="icon-btn danger" data-act="item-del" data-id="' + r.id + '" data-i="' + i + '" aria-label="Togli" type="button">' + icon('close') + '</button>' +
-          '</div></li>';
+        const dati = ' data-id="' + r.id + '" data-i="' + i + '" type="button"';
+        const voci = (ex && ex.unit === 'time' ? SECONDI : REPS).slice();
+        if (voci.indexOf(String(it.reps)) === -1) voci.unshift(String(it.reps));
+        h += '<li><div class="mod-testa"><b>' + (i + 1) + '. ' + esc(ex ? ex.name : 'Esercizio rimosso') + '</b>' +
+          '<button class="icon-btn" data-act="item-up"' + dati + ' aria-label="Sposta su"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+          '<button class="icon-btn" data-act="item-down"' + dati + ' aria-label="Sposta gi\u00f9"' + (i === r.items.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
+          '<button class="icon-btn danger" data-act="item-del"' + dati + ' aria-label="Togli">' + icon('close') + '</button></div>' +
+          '<div class="mod-riga"><button class="icon-btn" data-act="item-serie" data-d="-1"' + dati + ' aria-label="Una serie in meno">\u2212</button>' +
+          '<span><b>' + esc(it.sets) + '</b> serie</span>' +
+          '<button class="icon-btn" data-act="item-serie" data-d="1"' + dati + ' aria-label="Una serie in pi\u00f9">+</button>' +
+          '<select data-act="item-reps" data-id="' + r.id + '" data-i="' + i + '" aria-label="Ripetizioni">' + voci.map((v) =>
+            '<option value="' + esc(v) + '"' + (v === String(it.reps) ? ' selected' : '') + '>' + esc(v) + (ex && ex.unit === 'time' ? ' sec' : v === 'max' ? '' : ' rip') + '</option>').join('') +
+          '</select></div>' +
+          '<label class="mod-rec">Recupero<select data-act="item-rest" data-id="' + r.id + '" data-i="' + i + '">' +
+          [''].concat(PAUSE).map((v) => '<option value="' + v + '"' + (String(it.rest || '') === String(v) ? ' selected' : '') + '>' +
+            (v ? mmss(v) : 'solito (' + mmss(state.settings.restSeconds) + ')') + '</option>').join('') + '</select></label></li>';
       });
       h += '</ol>';
     }
-    return h + '<div class="row gap wrap scheda-azioni">' +
-      '<button class="btn primary" data-act="routine-add-ex" data-id="' + r.id + '" type="button">' + icon('plus', 'sm') + ' Esercizio</button>' +
+    return h + '<button class="btn primary wide" data-act="routine-add-ex" data-id="' + r.id + '" type="button">' + icon('plus', 'sm') + ' Aggiungi esercizi</button>' +
+      '<div class="row gap wrap scheda-azioni">' +
       '<button class="btn" data-act="routine-rename" data-id="' + r.id + '" type="button">' + icon('pencil', 'sm') + ' Rinomina</button>' +
       '<button class="btn danger" data-act="routine-del" data-id="' + r.id + '" type="button">' + icon('trash', 'sm') + ' Elimina scheda</button>' +
       '</div>';
@@ -824,9 +892,317 @@ const App = (function () {
     })[0] || null;
   }
 
+  /* ================= vista: Manuale ================= */
+
+  const GRUPPI = [
+    { id: 'petto', n: 'Petto', m: ['Petto'] },
+    { id: 'schiena', n: 'Schiena', m: ['Dorsali', 'Dorso', 'Lombari'] },
+    { id: 'spalle', n: 'Spalle', m: ['Spalle'] },
+    { id: 'bicipiti', n: 'Bicipiti', m: ['Bicipiti'] },
+    { id: 'tricipiti', n: 'Tricipiti', m: ['Tricipiti'] },
+    { id: 'addome', n: 'Addome', m: ['Addominali'] },
+    { id: 'quadricipiti', n: 'Quadricipiti', m: ['Quadricipiti'] },
+    { id: 'femorali', n: 'Femorali', m: ['Femorali'] },
+    { id: 'glutei', n: 'Glutei e anche', m: ['Glutei', 'Abduttori', 'Adduttori'] },
+    { id: 'polpacci', n: 'Polpacci', m: ['Polpacci'] },
+    { id: 'trapezio', n: 'Trapezio e collo', m: ['Trapezio', 'Collo'] },
+    { id: 'avambracci', n: 'Avambracci', m: ['Avambracci'] },
+    { id: 'cardio', n: 'Cardio', cat: 'Cardio', ico: 'pulse' },
+    { id: 'stretching', n: 'Stretching', cat: 'Stretching', ico: 'timer' }
+  ];
+  const preferiti = () => state.settings.preferiti || [];
+  const manVuoto = (x) => Object.assign({ g: '', q: '', eq: '', mu: '', fav: '', max: 40 }, x || {});
+  // I primi tre sono quelli che si usano di piu': stanno sempre in vista.
+  const ATTREZZI = ['Manubri', 'Bilanciere', 'Corpo libero', 'Macchina', 'Cavi', 'Kettlebell', 'Elastici', 'Palla medica', 'Fitball', 'Foam roller', 'Altro'];
+  const attrezzoDi = (it) => (it.eq === 'Bilanciere EZ' ? 'Bilanciere' : it.eq);
+
+  // Un esercizio tuo nella forma del catalogo, cosi' il Manuale lo mostra
+  // come gli altri. Quelli creati a mano hanno un id che comincia per "mio:".
+  function comeCatalogo(ex) {
+    return (ex.catalogId && Catalog.get(ex.catalogId)) || {
+      id: 'mio:' + ex.id, n: ex.name, m: [MUSCOLO_DI[ex.muscle] || ex.muscle || 'Altro'], s: [], eq: ex.equipment || 'Altro', lvl: 'creato da te', img: [], ins: [], cat: 'Forza'
+    };
+  }
+  function esercizioDa(id) {
+    return /^mio:/.test(id) ? Promise.resolve(state.exMap[id.slice(4)]) : ensureExerciseFromCatalog(id);
+  }
+
+  function viewManuale() {
+    const M = state.man;
+    if (!Catalog.loaded()) {
+      Catalog.load().then(() => { if (state.view === 'manuale') manAggiorna(); }).catch((e) => {
+        const v = $('#man-list');
+        if (v) v.innerHTML = '<p class="empty">Il manuale si scarica la prima volta: serve internet, poi resta salvato.<br>' + esc(e.message) + '</p>';
+      });
+    }
+    const g = GRUPPI.filter((x) => x.id === M.g)[0];
+    let h = selTesta();
+    if (g || M.fav) {
+      h += '<div class="row between scheda-head"><button class="btn" data-act="man-back" type="button">' +
+        icon('go', 'sm back') + ' Indietro</button></div><h2 class="scheda-title">' +
+        esc(g ? g.n : { pref: 'Preferiti', miei: 'I miei esercizi', tutti: M.eq || 'Tutti' }[M.fav]) + '</h2>';
+    }
+    h += '<div class="cerca">' + icon('search') + '<input class="search" id="man-q" type="search" aria-label="Cerca un esercizio" placeholder="' +
+      (g ? 'Cerca in ' + esc(g.n) : 'petto manubri, flessioni\u2026') + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(M.q) + '"></div>';
+    return h + '<div id="man-list">' + manLista() + '</div>' + selBarra();
+  }
+
+  function manChips(voci, acceso, act, tutti) {
+    return '<div class="chips">' + (tutti ? [''] : []).concat(voci).map((e) => '<button class="chip' + (acceso === e ? ' on' : '') +
+      '" data-act="' + act + '" data-v="' + esc(e) + '" type="button">' + esc(e || tutti) + '</button>').join('') + '</div>';
+  }
+
+  function manLista() {
+    const M = state.man;
+    if (!Catalog.loaded()) return '<p class="muted">Carico gli esercizi\u2026</p>';
+    const g = GRUPPI.filter((x) => x.id === M.g)[0];
+    const q = M.q.trim();
+    if (!g && !M.fav && !q) return manTessere();
+
+    // da dove si parte: gruppo, preferiti, i miei, oppure tutto
+    let base = null, circa = false;
+    if (M.fav === 'pref') base = preferiti().map((id) => (/^mio:/.test(id) ? null : Catalog.get(id))).filter(Boolean);
+    else if (M.fav === 'miei') {
+      base = state.exercises.slice().sort((a, b) => (state.lastUsed[b.id] || 0) - (state.lastUsed[a.id] || 0) || a.name.localeCompare(b.name, 'it')).map(comeCatalogo);
+    } else if (g) base = Catalog.group(g);
+    else if (M.fav === 'tutti') base = Catalog.group({ m: GRUPPI.reduce((t, x) => t.concat(x.m || []), []) });
+
+    let items = base;
+    if (q) {
+      const r = Catalog.find(q, {});
+      if (!base) { items = r.items; circa = r.circa; }
+      else {
+        const dentro = {};
+        base.forEach((x) => { dentro[x.id] = 1; });
+        items = r.circa ? [] : r.items.filter((x) => dentro[x.id]);
+        // quelli creati a mano non stanno nel catalogo: si cercano per nome
+        base.filter((x) => /^mio:/.test(x.id) && x.n.toLowerCase().indexOf(q.toLowerCase()) !== -1).forEach((x) => items.push(x));
+      }
+      // anche un esercizio creato da te si trova cercandolo ovunque
+      if (!base) state.exercises.filter((e) => !e.catalogId && e.name.toLowerCase().indexOf(q.toLowerCase()) !== -1).forEach((e) => items.unshift(comeCatalogo(e)));
+    }
+
+    const conta = (f) => { const c = {}; items.forEach((x) => { const k = f(x); c[k] = (c[k] || 0) + 1; }); return c; };
+    const perAttrezzo = conta(attrezzoDi);
+    if (M.eq && !perAttrezzo[M.eq]) perAttrezzo[M.eq] = 0;     // quello acceso resta visibile
+    const attrezzi = ATTREZZI.filter((a) => a in perAttrezzo);
+    let h = attrezzi.length > 1 ? manChips(attrezzi, M.eq, 'man-eq', 'Tutti') : '';
+    if (M.eq) items = items.filter((x) => attrezzoDi(x) === M.eq);
+    if (!g) {
+      const perMuscolo = conta((x) => x.m[0]);
+      const muscoli = Object.keys(perMuscolo).sort((a, b) => perMuscolo[b] - perMuscolo[a]);
+      if (muscoli.length > 1 && items.length > 8) h += manChips(muscoli, M.mu, 'man-mu', 'Tutti i muscoli');
+      if (M.mu && perMuscolo[M.mu]) items = items.filter((x) => x.m[0] === M.mu);
+    }
+
+    if (!items.length) {
+      return h + '<p class="empty">' + (M.fav === 'pref' && !q ? 'Ancora nessun preferito: apri un esercizio e tocca la stella.'
+        : M.eq ? 'Niente con <b>' + esc(M.eq) + '</b>.' : 'Nessun esercizio per \u201c' + esc(q) + '\u201d.') + '</p>' +
+        (M.eq ? '<button class="btn wide" data-act="man-eq" data-v="' + esc(M.eq) + '" type="button">Cerca con tutti gli attrezzi</button>' : '') +
+        (q ? '<button class="btn wide" data-act="man-pulisci" type="button">Cancella la ricerca</button>' : '') + creaAMano();
+    }
+    h += '<p class="muted small man-n">' + (circa ? 'Non c\u2019\u00e8 proprio \u201c' + esc(q) + '\u201d. I pi\u00f9 vicini:'
+      : items.length + (items.length === 1 ? ' esercizio' : ' esercizi')) + '</p>';
+    const nuovi = state.scelta ? state.scelta.ids : null;
+    h += '<ul class="ex-list man">' + items.slice(0, M.max).map((it) => {
+      const img = it.img.length ? Catalog.imageUrl(it.img[0]) : '';
+      const si = nuovi && nuovi.indexOf(it.id) !== -1;
+      return '<li class="ex-row' + (si ? ' scelto' : '') + '" data-act="' + (nuovi ? 'sel-toggle' : 'man-open') + '" data-id="' + esc(it.id) + '">' +
+        (img ? '<img class="ex-thumb" src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : figuraPer(it.m[0], 'ex-thumb')) +
+        '<span class="ex-row-main"><span class="ex-name">' + esc(it.n) + '</span>' +
+        '<span class="ex-meta">' + esc(it.m[0] + ' \u00b7 ' + it.eq) + '</span></span>' +
+        (nuovi ? '<span class="spunta">' + icon(si ? 'check' : 'plus') + '</span>'
+          : (preferiti().indexOf(it.id) !== -1 ? '<span class="stella on">' + icon('star', 'sm') + '</span>' : '') +
+            '<span class="ex-go">' + icon('go') + '</span>') + '</li>';
+    }).join('') + '</ul>';
+    if (items.length > M.max) {
+      h += '<button class="btn wide" data-act="man-more" type="button">Mostra altri ' + Math.min(40, items.length - M.max) + '</button>';
+    }
+    return h + (q ? creaAMano() : '');
+  }
+
+  function creaAMano() {
+    return '<button class="btn wide" data-act="man-crea" type="button">' + icon('plus', 'sm') + ' Non c\u2019\u00e8? Crealo tu</button>';
+  }
+
+  // Prima con cosa, poi che muscolo: l'attrezzo resta acceso e i numeri sulle
+  // tessere contano solo quelli.
+  function manTessere() {
+    const eq = state.man.eq;
+    let h = '<div class="attrezzi">' + ATTREZZI.slice(0, 3).map((a) => '<button class="attrezzo' + (eq === a ? ' on' : '') +
+      '" data-act="man-eq" data-v="' + a + '" type="button">' + icon({ Manubri: 'dumbbell', Bilanciere: 'barbell', 'Corpo libero': 'body' }[a]) + a + '</button>').join('') + '</div>';
+    h += manChips(ATTREZZI.slice(3, 7), eq, 'man-eq');
+    let tot = 0;
+    const tessere = GRUPPI.map((g) => {
+      const n = Catalog.group(g).filter((x) => !eq || attrezzoDi(x) === eq).length;
+      if (g.m) tot += n;
+      return n ? '<button class="tessera" data-act="man-group" data-id="' + g.id + '" type="button">' +
+        (g.ico ? '<span class="t-ico">' + icon(g.ico) + '</span>' : Muscles.tile(g.m)) +
+        '<b>' + esc(g.n) + '</b><span class="muted small">' + n + (n === 1 ? ' esercizio' : ' esercizi') + '</span></button>' : '';
+    }).join('');
+    h += '<div class="due"><button class="btn" data-act="man-fav" data-id="miei" type="button">' + icon('dumbbell', 'sm') + ' I miei</button>' +
+      '<button class="btn" data-act="man-fav" data-id="pref" type="button">' + icon('star', 'sm') + ' Preferiti</button></div>';
+    return h + '<div class="tessere">' + tessere + '</div>' +
+      '<button class="btn wide" data-act="man-tutti" type="button">Vedi tutti: ' + tot + (eq ? ' con ' + esc(eq.toLowerCase()) : '') + '</button>';
+  }
+
+  /* ---- creare una scheda: stesso Manuale, si tocca per spuntare ---- */
+
+  function nuovaScheda() {
+    const usati = {};
+    state.routines.forEach((r) => { usati[r.name] = 1; });
+    const nomi = ['Petto e tricipiti', 'Schiena e bicipiti', 'Gambe', 'Spalle', 'Braccia', 'Tutto il corpo', 'A casa'].filter((n) => !usati[n]);
+    openModal('Nuova scheda', '<label class="field">Come la chiami?<input id="scheda-nome" maxlength="50" autocomplete="off" value="' +
+      esc(nomi[0] || 'Scheda ' + (state.routines.length + 1)) + '"></label>' +
+      '<div class="nomi">' + nomi.map((n) => '<button class="chip" data-act="nome-rapido" data-v="' + esc(n) + '" type="button">' + esc(n) + '</button>').join('') + '</div>' +
+      '<button class="btn primary huge" data-act="scheda-avanti" type="button">Scegli gli esercizi</button>' +
+      '<button class="btn wide" data-act="piani" type="button">' + icon('flame', 'sm') + ' Preferisco un piano pronto</button>');
+  }
+
+  function iniziaScelta(nome, routineId) {
+    state.scelta = { nome: nome || 'Nuova scheda', routineId, ids: [] };
+    state.man = manVuoto();
+    closeModal();
+    state.scrollByView.manuale = 0;
+    state.lastView = null;
+    go('manuale');
+    window.scrollTo(0, 0);
+  }
+
+  function selTesta() {
+    if (!state.scelta) return '';
+    return '<div class="sel-testa"><div><b>' + esc(state.scelta.nome) + '</b><span class="muted small">Tocca gli esercizi da mettere</span></div>' +
+      '<button class="btn mini" data-act="sel-annulla" type="button">Annulla</button></div>';
+  }
+  function selBarra() {
+    if (!state.scelta) return '';
+    const n = state.scelta.ids.length;
+    return '<div class="sel-spazio"></div><button class="btn primary sel-barra" id="sel-barra" data-act="sel-salva" type="button"' + (n ? '' : ' disabled') + '>' +
+      (n ? (state.scelta.routineId ? 'Aggiungi ' : 'Salva scheda con ') + n + (n === 1 ? ' esercizio' : ' esercizi') : 'Nessun esercizio scelto') + '</button>';
+  }
+
+  function selToggle(id, li) {
+    const s = state.scelta;
+    if (!s) return;
+    const i = s.ids.indexOf(id);
+    if (i === -1) s.ids.push(id); else s.ids.splice(i, 1);
+    // aggiorno solo la riga: la lista resta dov'e'
+    li.classList.toggle('scelto', i === -1);
+    li.querySelector('.spunta').innerHTML = icon(i === -1 ? 'check' : 'plus');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = selBarra();
+    $('#sel-barra').replaceWith(tmp.querySelector('#sel-barra'));
+  }
+
+  function selSalva() {
+    const s = state.scelta;
+    if (!s || !s.ids.length) return;
+    state.scelta = null;                        // un doppio tocco non salva due volte
+    const items = [];
+    let coda = Promise.resolve();
+    s.ids.forEach((id) => {
+      coda = coda.then(() => esercizioDa(id)).then((ex) => {
+        items.push({ exerciseId: ex.id, sets: 3, reps: ex.unit === 'time' ? '30' : '8-12', note: '' });
+      });
+    });
+    coda.then(() => (s.routineId ? state.routines.filter((r) => r.id === s.routineId)[0] : DB.createRoutine(s.nome)))
+      .then((r) => {
+        const gia = (r.items || []).map((x) => x.exerciseId);
+        r.items = (r.items || []).concat(items.filter((x) => gia.indexOf(x.exerciseId) === -1));
+        return DB.put('routines', r).then(() => loadCore()).then(() => {
+          state.routineOpen = r.id;
+          memSave();
+          state.scrollByView.schede = 0;
+          state.view = 'schede';
+          state.routineEdit = r.id;             // subito serie e ripetizioni
+          render();
+          window.scrollTo(0, 0);
+          toast(s.routineId ? 'Esercizi aggiunti' : 'Scheda salvata');
+        });
+      }).catch((e) => { state.scelta = s; toast(e.message, true); render(); });
+  }
+
+  function manAggiorna() { const b = $('#man-list'); if (b) b.innerHTML = manLista(); }
+
+  // Scelta della scheda a cui aggiungere un esercizio del Manuale.
+  function scegliScheda(catalogId) {
+    let h = '<div class="stack">';
+    state.routines.forEach((r) => {
+      h += '<button class="btn wide" data-act="man-to-routine" data-id="' + r.id + '" data-cat="' + esc(catalogId) + '" type="button">' + esc(r.name) + '</button>';
+    });
+    if (!state.routines.length) h += '<p class="muted">Non hai ancora schede: creane una dalla sezione Schede.</p>';
+    openModal('In quale scheda?', h + '</div>');
+  }
+
+  /* ================= piani pronti ================= */
+
+  function pianiModal() {
+    const P = state.piano;
+    const g = Plans.GOALS.filter((x) => x.id === P.goal)[0];
+    const indietro = '<button class="btn" data-act="piani-back" type="button">' + icon('go', 'sm back') + ' Indietro</button>';
+    if (!g) {
+      openModal('Cosa vuoi allenare?', '<div class="tessere una">' + Plans.GOALS.map((x) =>
+        '<button class="tessera larga" data-act="piani-set" data-k="goal" data-v="' + x.id + '" type="button">' +
+        Muscles.tile(x.m[0] === x.tile ? x.m : [x.tile]) + '<span><b>' + esc(x.n) + '</b><span class="muted small">' + esc(x.d) + '</span></span></button>').join('') + '</div>');
+      return;
+    }
+    const scelte = (titolo, k, lista) => openModal(titolo, indietro + '<div class="stack">' + lista.map((x) =>
+      '<button class="scelta" data-act="piani-set" data-k="' + k + '" data-v="' + x.id + '" type="button"><b>' + esc(x.n) + '</b>' +
+      (x.stelle != null ? '<span class="stelle" aria-hidden="true">' + [0, 1, 2].map((i) => icon('star', 'sm' + (i < x.stelle ? ' piena' : ''))).join('') + '</span>' : '') +
+      '<span class="muted">' + esc(x.d) + '</span></button>').join('') + '</div>');
+    if (!P.place) { scelte('Dove ti alleni?', 'place', Plans.PLACES); return; }
+    if (!P.level) { scelte('Quanta esperienza hai?', 'level', Plans.LEVELS); return; }
+
+    openModal(g.n, indietro + '<p class="muted">Carico gli esercizi\u2026</p>');
+    Catalog.load().then(() => {
+      const giorni = Plans.build(P.goal, P.place, P.level);
+      const l = Plans.LEVELS.filter((x) => x.id === P.level)[0];
+      let h = indietro + '<p class="lead">' + giorni.length + ' schede, una per allenamento. ' + esc(l.n) + ', ' +
+        (P.place === 'casa' ? 'a casa' : 'in palestra') + '.</p>';
+      giorni.forEach((d) => {
+        h += '<section class="card"><h3>' + esc(d.name.split(' \u00b7 ')[1]) + '</h3><ul class="list compact">' + d.items.map((it) => {
+          const c = Catalog.get(it.catalogId);
+          return '<li><div><b>' + esc(c.n) + '</b></div><div class="muted">' + it.sets + ' \u00d7 ' + it.reps +
+            (Catalog.unitFor(c) === 'time' ? ' sec' : '') + '</div></li>';
+        }).join('') + '</ul></section>';
+      });
+      h += '<p class="muted small">Schema generico: parti leggero, e se hai dolori o problemi di salute fallo vedere prima al medico o al tuo personal. Dopo puoi cambiare tutto con Modifica.</p>' +
+        '<button class="btn primary huge" data-act="piani-crea" type="button">Aggiungi alle mie schede</button>';
+      openModal(g.n, h);
+    }).catch((e) => toast(e.message, true));
+  }
+
+  function creaPiano() {
+    const P = state.piano;
+    const giorni = Plans.build(P.goal, P.place, P.level);
+    let coda = Promise.resolve();
+    giorni.forEach((d) => {
+      const items = [];
+      d.items.forEach((it) => {
+        coda = coda.then(() => ensureExerciseFromCatalog(it.catalogId))
+          .then((ex) => { items.push({ exerciseId: ex.id, sets: it.sets, reps: it.reps, note: '' }); });
+      });
+      coda = coda.then(() => DB.createRoutine(d.name)).then((r) => { r.items = items; return DB.put('routines', r); });
+    });
+    return coda.then(() => loadCore()).then(() => {
+      state.piano = {};
+      closeModal();
+      toast(giorni.length + ' schede aggiunte');
+      state.routineOpen = null;
+      render();
+    }).catch((e) => toast(e.message, true));
+  }
+
   /* ================= vista: Storico ================= */
 
-  function viewStorico() { return '<div id="storico-box"><p class="muted">Carico…</p></div>'; }
+  // Storico e Progressi stanno sotto la stessa voce in basso: il posto
+  // liberato e' del Manuale.
+  function segStorico() {
+    return '<div class="seg seg-vista">' + [['storico', 'Diario'], ['progressi', 'Progressi'], ['salute', 'Salute']].map(([v, l]) =>
+      '<button class="' + (state.view === v ? 'on' : '') + '" data-act="go-view" data-view="' + v + '" type="button">' + l + '</button>').join('') + '</div>';
+  }
+
+  function viewStorico() { return segStorico() + '<div id="storico-box"><p class="muted">Carico…</p></div>'; }
 
   function renderStoricoInto() {
     const box = $('#storico-box');
@@ -885,13 +1261,13 @@ const App = (function () {
   /* ================= vista: Progressi ================= */
 
   function viewProgressi() {
-    if (!state.exercises.length) return '<p class="empty">Nessun esercizio in archivio.</p>';
+    if (!state.exercises.length) return segStorico() + '<p class="empty">Nessun esercizio in archivio.</p>';
     const fallback = (state.lastTrainedEx && state.exMap[state.lastTrainedEx])
       ? state.lastTrainedEx
       : state.exercises[0].id;
     const sel = state.progressEx && state.exMap[state.progressEx] ? state.progressEx : fallback;
     state.progressEx = sel;
-    let h = '<section class="card"><label class="field">Esercizio<select data-act="progress-ex">';
+    let h = segStorico() + '<section class="card"><label class="field">Esercizio<select data-act="progress-ex">';
     state.exercises.forEach((e) => {
       h += '<option value="' + e.id + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + '</option>';
     });
@@ -951,6 +1327,107 @@ const App = (function () {
           '</div></div><div class="muted small">' + num(volume(sets)) + ' kg</div></li>';
       });
       box.innerHTML = h + '</ul></section>';
+    });
+  }
+
+  /* ================= vista: Salute ================= */
+
+  // Dentro l'app per iPhone i dati arrivano da Salute di Apple ogni volta che
+  // apri la pagina: si guardano e basta, non si salvano e non finiscono nel
+  // backup. Peso, vita e altezza scritti a mano invece restano nell'app.
+  // [chiave, nome, unita', decimali, somma del giorno?]
+  const SALUTE = [
+    ['Cuore', [
+      ['riposo', 'Battito a riposo', 'bpm', 0], ['hrv', 'Variabilit\u00e0 cardiaca', 'ms', 0],
+      ['vo2', 'VO\u2082 max', 'ml/kg/min', 1], ['recupero', 'Recupero dopo 1 minuto', 'bpm', 0]]],
+    ['Corpo', [
+      ['peso', 'Peso', 'kg', 1], ['grasso', 'Massa grassa', '%', 1], ['magra', 'Massa magra', 'kg', 1], ['vita', 'Vita', 'cm', 0]]],
+    ['Attivit\u00e0', [
+      ['passi', 'Passi', 'al giorno', 0, true], ['kcal', 'Calorie attive', 'kcal', 0, true],
+      ['esercizio', 'Minuti di esercizio', 'min', 0, true], ['distanza', 'Cammino e corsa', 'km', 1, true]]],
+    ['Sonno e respiro', [
+      ['sonno', 'Sonno', 'ore', 1, true], ['ossigeno', 'Ossigeno nel sangue', '%', 0], ['respiro', 'Respiri a riposo', 'al minuto', 1]]]
+  ];
+  let saluteDati = null, saluteQuando = 0;
+
+  function viewSalute() {
+    return segStorico() + misureCard() + '<div id="salute-box">' + saluteHtml() + '</div>';
+  }
+
+  function misureCard() {
+    const M = state.settings.misure || [];
+    const u = M[M.length - 1] || {};
+    const alt = state.settings.altezza || '';
+    const campo = (n, l, v, ph) => '<label class="field">' + l + '<input name="' + n + '" type="number" inputmode="decimal" step="0.1" min="0" max="300" value="' +
+      esc(v || '') + '" placeholder="' + ph + '"></label>';
+    return '<section class="card"><h3>Le tue misure</h3><form id="misure-form"><div class="misure">' +
+      campo('peso', 'Peso, kg', u.peso, 'kg') + campo('vita', 'Vita, cm', u.vita, 'cm') +
+      campo('altezza', 'Altezza, cm', alt, 'cm') + campo('eta', 'Et\u00e0', state.settings.age, 'anni') + '</div>' +
+      '<button class="btn primary wide" data-act="misure-salva" type="button">Salva le misure di oggi</button></form>' +
+      (u.ts ? '<p class="muted small">Ultime misure: ' + fmtDate(u.ts) + '</p>' : '') + '</section>';
+  }
+
+  function salvaMisure() {
+    const f = $('#misure-form');
+    const v = (n) => { const x = parseFloat(String(f[n].value).replace(',', '.')); return x > 0 ? Math.round(x * 10) / 10 : null; };
+    const peso = v('peso'), vita = v('vita');
+    if (!peso && !vita && !v('altezza') && !v('eta')) { toast('Scrivi almeno una misura', true); return; }
+    const oggi = new Date().toDateString();
+    const lista = (state.settings.misure || []).filter((m) => new Date(m.ts).toDateString() !== oggi);
+    if (peso || vita) lista.push({ ts: Date.now(), peso, vita });
+    DB.saveSettings({ misure: lista, altezza: v('altezza'), age: v('eta') }).then((s) => { state.settings = s; toast('Misure salvate'); render(); });
+  }
+
+  // Le serie di Salute; per peso e vita, dove Salute non ha niente, quelle a mano.
+  function serieSalute(k) {
+    const s = (saluteDati && saluteDati.serie && saluteDati.serie[k]) || [];
+    if (s.length || (k !== 'peso' && k !== 'vita')) return s;
+    return (state.settings.misure || []).filter((m) => m[k]).map((m) => [m.ts, m[k]]);
+  }
+
+  function saluteHtml() {
+    let h = '';
+    SALUTE.forEach(([titolo, voci]) => {
+      const pronte = voci.map((v) => ({ v, s: serieSalute(v[0]) })).filter((x) => x.s.length);
+      if (!pronte.length) return;
+      h += '<h2 class="group-title">' + titolo + '</h2><div class="salute-griglia">';
+      pronte.forEach(({ v: [k, nome, unita, dec, somma], s }) => {
+        const fmt = (n) => n.toLocaleString('it-IT', { maximumFractionDigits: dec, minimumFractionDigits: dec });
+        const ultimo = s[s.length - 1];
+        // la giornata in corso non e' finita: falserebbe la media
+        const interi = somma && s.length > 1 && new Date(ultimo[0]).toDateString() === new Date().toDateString() ? s.slice(0, -1) : s;
+        const media = interi.reduce((t, p) => t + p[1], 0) / interi.length;
+        h += '<section class="card salute"><span class="muted">' + nome + '</span>' +
+          '<div class="s-val"><b>' + fmt(ultimo[1]) + '</b> <span>' + unita + '</span></div>' +
+          '<span class="muted small">' + fmtDateShort(ultimo[0]) + (s.length > 1 ? ' \u00b7 media ' + fmt(media) : '') + '</span>' +
+          (s.length > 2 ? Chart.line(s.map((p) => ({ x: p[0], y: Math.round(p[1] * 10) / 10 })), { h: 120, format: fmt, label: nome }) : '') + '</section>';
+      });
+      h += '</div>';
+    });
+    if (!Native.ok()) {
+      return h + '<p class="hint">Battito a riposo, sonno, passi e gli altri dati di Salute si vedono solo nell\u2019app per iPhone. Qui puoi segnare le tue misure a mano.</p>';
+    }
+    if (saluteDati && saluteDati.vecchia) {
+      return h + '<p class="hint">Per leggere i dati di Salute aggiorna Palestra da TestFlight (versione 1.3).</p>';
+    }
+    if (!saluteDati) return h + '<p class="muted">Leggo i dati da Salute\u2026</p>';
+    return (h || '<p class="empty">Nessun dato. Controlla in Impostazioni \u203a App \u203a Salute \u203a Accesso ai dati \u203a Palestra che sia tutto attivo.</p>') +
+      '<button class="btn wide" data-act="salute-aggiorna" type="button">Aggiorna da Salute</button>' +
+      '<p class="muted small">Attivit\u00e0, cuore e sonno: ultimi 30 giorni. Corpo: ultimo anno. I dati restano sul telefono e non entrano nel backup. ' +
+      'Sono informazioni, non una diagnosi: se un valore ti preoccupa parlane col medico.</p>';
+  }
+
+  function caricaSalute(forza) {
+    if (!Native.ok()) return;
+    if (!forza && saluteDati && Date.now() - saluteQuando < 300000) return;
+    const mostra = () => { const b = $('#salute-box'); if (b) b.innerHTML = saluteHtml(); };
+    // tempo lungo: la prima volta iOS chiede i permessi
+    Native.request('healthSummary', {}, 120000).then((r) => {
+      saluteDati = !r ? { serie: {} } : r.error ? { vecchia: true } : r;
+      saluteQuando = Date.now();
+      mostra();
+      // eta' da Salute, se non l'hai scritta: serve per zone e barra del battito
+      if (r && r.eta && !state.settings.age) DB.saveSettings({ age: r.eta }).then((s) => { state.settings = s; });
     });
   }
 
@@ -1052,15 +1529,17 @@ const App = (function () {
 
   /* ================= render ================= */
 
-  const TITLES = { oggi: 'Oggi', schede: 'Schede', storico: 'Storico', progressi: 'Progressi', impostazioni: 'Altro' };
+  const TITLES = { oggi: 'Oggi', schede: 'Schede', manuale: 'Manuale', storico: 'Storico', progressi: 'Progressi', salute: 'Salute', impostazioni: 'Altro' };
 
   function render() {
     $('#view-title').textContent = TITLES[state.view] || '';
-    $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
+    $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.view === (state.view === 'progressi' || state.view === 'salute' ? 'storico' : state.view)));
     const view = $('#view');
     if (state.view === 'oggi') view.innerHTML = viewOggi();
     else if (state.view === 'schede') view.innerHTML = viewSchede();
+    else if (state.view === 'manuale') view.innerHTML = viewManuale();
     else if (state.view === 'storico') { view.innerHTML = viewStorico(); renderStoricoInto(); }
+    else if (state.view === 'salute') { view.innerHTML = viewSalute(); caricaSalute(false); }
     else if (state.view === 'progressi') { view.innerHTML = viewProgressi(); renderProgressInto(); }
     // Il backup si rifa' a ogni apertura di Altro: una copia preparata prima
     // resterebbe ferma e lascerebbe fuori le serie registrate nel frattempo.
@@ -1110,6 +1589,41 @@ const App = (function () {
     watchSessione = id;
   }
 
+  function chiudiAllenamento() {
+    const sess = state.session;
+    if (!sess) return Promise.resolve();
+    // Il riepilogo si calcola prima di chiudere: dopo, i record di oggi
+    // diventano "i record di prima".
+    const lavoro = state.sets.filter((x) => !x.warmup);
+    const record = [];
+    lavoro.forEach((x) => {
+      const best = state.bestPrior[x.exerciseId] || 0;
+      const nome = state.exMap[x.exerciseId] ? state.exMap[x.exerciseId].name : '';
+      if (best > 0 && nome && e1rm(x.weight, x.reps) > best && record.indexOf(nome) === -1) record.push(nome);
+    });
+    state.riepilogo = lavoro.length ? {
+      id: sess.id, durata: Date.now() - sess.startedAt, serie: lavoro.length, kg: volume(state.sets),
+      esercizi: lavoro.map((x) => x.exerciseId).filter((x, i, a) => a.indexOf(x) === i).length, record
+    } : null;
+    return saveLiveHrToSession(sess)
+      .then(() => DB.endSession(sess.id))
+      .then(() => {
+        Rest.stop(); HR.resetLive();
+        if (state.logExId) { state.logExId = null; closeModal(); }
+        toast('Allenamento salvato');
+        state.view = 'oggi';
+        state.scrollByView.oggi = 0;
+        state.lastView = null;
+        return refresh();
+      });
+  }
+  // Chiuso dal polso: niente domanda, l'ha gia' fatta il Watch.
+  Native.onEnd(() => {
+    if (!state.session) return;
+    if (state.logExId) { state.logExId = null; closeModal(); }
+    chiudiAllenamento();
+  });
+
   // Apre una sessione al volo quando registri la prima serie senza averne una.
   function ensureSession() {
     if (state.session) return Promise.resolve(state.session);
@@ -1144,22 +1658,54 @@ const App = (function () {
     return Number(state.settings.weightStep) || 2.5;
   }
 
+  // Il recupero scritto nella scheda per questo esercizio, altrimenti il solito.
+  function recuperoDi(exId) {
+    const p = pianoOggi().filter((x) => x.exerciseId === exId)[0];
+    return (p && Number(p.rest)) || state.settings.restSeconds;
+  }
+
+  // Cosa proporre per la prossima serie: quella corrispondente dell'ultima
+  // volta. Con una piramide 110-130-150-160 la prima serie propone 110, non
+  // 160. Se oggi stai usando piu' (o meno) peso, la differenza si mantiene.
+  function bozza(ex) {
+    const lavoro = (l) => l.filter((x) => !x.warmup);
+    const oggi = lavoro(state.sets.filter((x) => x.exerciseId === ex.id));
+    const last = state.lastPerf[ex.id];
+    const prima = last ? lavoro(last.sets) : [];
+    const n = oggi.length;
+    const fine = oggi[n - 1];
+    const piano = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const obiettivo = piano ? parseInt(piano.reps, 10) : 0;
+    let peso = 0, reps = obiettivo || (ex.unit === 'time' ? 30 : 8);
+    if (prima[n]) {
+      const scarto = n && prima[n - 1] ? fine.weight - prima[n - 1].weight : 0;
+      peso = Math.max(0, prima[n].weight + scarto);
+      reps = prima[n].reps;
+    } else if (fine) { peso = fine.weight; reps = fine.reps; }
+    else if (last && last.sets.length) { peso = last.sets[0].weight; reps = last.sets[0].reps; }
+    return { weight: peso, reps, rpe: null, warmup: false };
+  }
+
+  // L'ultima volta hai fatto tutte le serie al massimo delle ripetizioni della
+  // scheda: e' il momento di salire. E' un suggerimento, il peso lo metti tu.
+  function consiglioCarico(ex, today) {
+    const piano = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const last = state.lastPerf[ex.id];
+    if (!piano || !last || today.length || ex.unit !== 'kg') return '';
+    const max = Number((String(piano.reps).match(/(\d+)\s*$/) || [])[1]);
+    const fatte = last.sets.filter((x) => !x.warmup);
+    if (!max || fatte.length < (Number(piano.sets) || 1) || !fatte.every((x) => x.reps >= max && x.weight > 0)) return '';
+    return '<p class="consiglio">' + icon('up', 'sm') + ' Tutte da ' + max + ': prova +' + num(stepFor(ex, 'weight')) + ' kg</p>';
+  }
+
   function openLog(exerciseId) {
     const ex = state.exMap[exerciseId];
     if (!ex) return;
     state.logExId = exerciseId;
-    const today = state.sets.filter((x) => x.exerciseId === exerciseId);
-    const last = state.lastPerf[exerciseId];
-    const prev = today.length
-      ? today[today.length - 1]
-      : (last && last.sets.length ? last.sets[last.sets.length - 1] : null);
-    state.logDraft = {
-      weight: prev ? prev.weight : 0,
-      reps: prev ? prev.reps : (ex.unit === 'time' ? 30 : 8),
-      rpe: null,
-      warmup: false
-    };
+    state.logDraft = bozza(ex);
     openModal(ex.name, logBody());
+    $('#modal-card').scrollTop = 0;
+    $('#modal-body').scrollTop = 0;
     watchInfo();
   }
 
@@ -1171,6 +1717,17 @@ const App = (function () {
   function watchInfo() {
     const d = $('#modal-body .ex-info');
     if (d) d.addEventListener('toggle', () => { state.logInfoOpen = d.open; });
+  }
+
+  // Le serie dell'ultima volta, con in evidenza quella che tocca adesso.
+  function ultimaVolta(sets, today) {
+    const n = today.filter((x) => !x.warmup).length;
+    let i = -1;
+    return sets.map((x) => {
+      if (!x.warmup) i++;
+      const t = esc(describeSets([x]));
+      return !x.warmup && i === n ? '<mark>' + t + '</mark>' : '<b>' + t + '</b>';
+    }).join(' \u00b7 ');
   }
 
   function logBody() {
@@ -1187,10 +1744,11 @@ const App = (function () {
     h += infoEsercizio(ex);
 
     h += '<p class="log-last">' + (last
-      ? 'Ultima volta (' + fmtDateShort(last.ts) + '): <b>' + esc(describeSets(last.sets)) + '</b>'
+      ? 'Ultima volta (' + fmtDateShort(last.ts) + '): ' + ultimaVolta(last.sets, today)
       : 'Prima volta che lo registri.') +
-      (best > 0 ? '<br>Record: <b>' + num(best) + ' kg</b> di massimale stimato' : '') + '</p>';
+      (best > 0 ? '<span class="log-rec"><br>Record: <b>' + num(best) + ' kg</b> di massimale stimato</span>' : '') + '</p>';
 
+    h += consiglioCarico(ex, today);
     h += stepper('weight', u.w.toUpperCase(), d.weight, ex);
     h += stepper('reps', u.r.toUpperCase(), d.reps, ex);
 
@@ -1203,8 +1761,19 @@ const App = (function () {
       ).join('') + '</div></div>';
 
 
-    h += '<button class="btn primary huge" data-act="log-save" type="button">' +
-      (d.warmup ? 'Registra riscaldamento' : 'Registra serie') + '</button>';
+    // Serie finite: il pulsante grande diventa il prossimo esercizio, senza
+    // dover scorrere. Una serie in piu' si puo' sempre fare.
+    const dopo = dopoQuesto(ex.id);
+    const mio = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const finito = !!mio && !d.warmup && today.filter((x) => !x.warmup).length >= (Number(mio.sets) || 1);
+    if (finito) {
+      h += '<button class="btn wide" data-act="log-save" type="button">Registra una serie in pi\u00f9</button>' +
+        (dopo ? '<button class="btn primary huge fisso" data-act="log-next" data-id="' + dopo.exerciseId + '" type="button">Prossimo: ' + esc(state.exMap[dopo.exerciseId].name) + '</button>'
+          : '<button class="btn primary huge fisso" data-act="end-session" type="button">Scheda finita: termina</button>');
+    } else {
+      h += '<button class="btn primary huge fisso" data-act="log-save" type="button">' +
+        (d.warmup ? 'Registra riscaldamento' : 'Registra serie') + '</button>';
+    }
 
     if (today.length) {
       h += '<h3 class="log-h3">Oggi</h3><ol class="sets">';
@@ -1223,8 +1792,52 @@ const App = (function () {
         num(volume(today)) + ' kg di volume</p>';
     }
 
+    if (dopo && !finito) {
+      h += '<button class="btn wide prossimo" data-act="log-next" data-id="' + dopo.exerciseId + '" type="button"><span class="muted small">Prossimo</span><b>' +
+        esc(state.exMap[dopo.exerciseId].name) + '</b>' + icon('go') + '</button>';
+    }
     h += '<button class="btn wide" data-act="close-log" type="button">Fatto</button>';
     return h;
+  }
+
+  // Gli esercizi in programma oggi, nell'ordine della scheda.
+  function pianoOggi() {
+    return ((state.session && state.session.plan) || []).filter((p) => p.sets && state.exMap[p.exerciseId]);
+  }
+
+  // Il prossimo da fare dopo questo; se dopo non c'e' niente, quello saltato.
+  function dopoQuesto(exId) {
+    const lista = pianoOggi();
+    const i = lista.map((x) => x.exerciseId).indexOf(exId);
+    if (i === -1) return null;
+    return lista.slice(i + 1).concat(lista.slice(0, i)).filter((p) =>
+      state.sets.filter((x) => x.exerciseId === p.exerciseId && !x.warmup).length < (Number(p.sets) || 1))[0] || null;
+  }
+
+  // "Cambia": la macchina e' occupata, si fa un altro esercizio per lo
+  // stesso muscolo. Vale solo per oggi, la scheda resta com'e'.
+  function cambiaModal(exId) {
+    const ex = state.exMap[exId];
+    const it = ex && ex.catalogId ? Catalog.get(ex.catalogId) : null;
+    if (!it) { toast('Per questo esercizio non ho alternative', true); return; }
+    let h = '<p class="muted">Stesso muscolo: ' + esc(it.m[0]) + '. Vale solo per oggi.</p><ul class="ex-list man">';
+    // quelli gia' in programma oggi non sono un'alternativa
+    const inPiano = pianoOggi().map((x) => state.exMap[x.exerciseId].catalogId);
+    Catalog.similar(it, 20).filter((x) => inPiano.indexOf(x.id) === -1).slice(0, 14).forEach((x) => {
+      h += '<li class="ex-row" data-act="swap-to" data-id="' + esc(x.id) + '" data-ex="' + exId + '">' +
+        (x.img.length ? '<img class="ex-thumb" src="' + esc(Catalog.imageUrl(x.img[0])) + '" alt="" loading="lazy" decoding="async">' : figuraPer(x.m[0], 'ex-thumb')) +
+        '<span class="ex-row-main"><span class="ex-name">' + esc(x.n) + '</span><span class="ex-meta">' + esc(x.eq) + '</span></span></li>';
+    });
+    openModal('Al posto di ' + ex.name, h + '</ul>');
+  }
+
+  function cambiaCon(exId, catalogId) {
+    ensureExerciseFromCatalog(catalogId).then((nuovo) => {
+      const s = state.session;
+      if (s.plan.some((p) => p.exerciseId === nuovo.id)) { openLog(nuovo.id); return null; }
+      s.plan.forEach((p) => { if (p.exerciseId === exId) p.exerciseId = nuovo.id; });
+      return DB.put('sessions', s).then(refresh).then(() => openLog(nuovo.id));
+    }).catch((e) => toast(e.message, true));
   }
 
   // Cosa dice la scheda su questo esercizio. Vale sia se l'hai aperto dalla
@@ -1237,12 +1850,20 @@ const App = (function () {
     if (piano) {
       const r = state.routines.filter((x) => x.id === (piano.routineId || state.session.routineId))[0];
       const obiettivo = Number(piano.sets) || 0;
-      const pct = obiettivo ? Math.min(100, Math.round((fatte / obiettivo) * 100)) : 0;
-      return '<div class="scheda-box"><div class="row between"><span class="sb-label">' +
-        esc(r ? r.name : 'Scheda') + '</span><b>' + esc(piano.sets) + ' \u00d7 ' + esc(piano.reps) + '</b></div>' +
-        '<div class="sb-track"><div class="sb-fill" style="width:' + pct + '%"></div></div>' +
-        '<span class="sb-count">' + fatte + ' di ' + esc(piano.sets) + ' serie' +
-        (obiettivo && fatte >= obiettivo ? ' \u00b7 fatto' : '') + '</span></div>';
+      const p = obiettivo ? Math.min(1, fatte / obiettivo) : 0;
+      const lista = pianoOggi();
+      const pos = lista.map((x) => x.exerciseId).indexOf(ex.id) + 1;
+      return '<div class="scheda-box guida"><div class="row between"><span class="sb-label">' + pos + ' di ' + lista.length +
+        ' \u00b7 ' + esc(r ? r.name : 'Scheda') + '</span>' +
+        (today.length ? '' : '<button class="btn mini" data-act="ex-swap" data-id="' + ex.id + '" type="button">Cambia</button>') + '</div>' +
+        '<div class="cerchi">' +
+        '<div class="cerchio-box"><div class="cerchio" style="--p:1"><b>' + esc(piano.reps || '\u2013') + '</b></div><span>' +
+          (ex.unit === 'time' ? 'secondi' : 'ripetizioni') + '</span></div>' +
+        '<button class="cerchio-box" data-act="rest-toggle" type="button"><span class="cerchio grande" id="c-rest" style="--p:1"><b>' +
+          mmss(recuperoDi(ex.id)) + '</b></span><span>recupero</span></button>' +
+        '<div class="cerchio-box"><div class="cerchio serie' + (p >= 1 ? ' fatto' : '') + '" style="--p:' + p + '"><b>' + fatte + '/' +
+          esc(piano.sets) + '</b></div><span>' + (p >= 1 ? 'fatto' : 'serie') + '</span></div>' +
+        '</div></div>';
     }
     const inSchede = state.routines
       .map((r) => ({ r, it: (r.items || []).filter((i) => i.exerciseId === ex.id)[0] }))
@@ -1266,6 +1887,7 @@ const App = (function () {
         '<img src="' + esc(Catalog.imageUrl(f)) + '" alt="' + esc(ex.name) + (foto.length > 1 ? (i ? ', fine movimento' : ', inizio movimento') : '') +
         '" loading="lazy" decoding="async">').join('') + '</div>';
     }
+    if (it && !foto.length) h += '<div class="log-figura">' + Muscles.both(it.m, it.s) + '</div>';
     if (it && (it.r || it.ins.length || it.m.length)) {
       h += '<details class="ex-info"' + (state.logInfoOpen ? ' open' : '') + '>' +
         (it.r
@@ -1357,17 +1979,17 @@ const App = (function () {
       }))
       .then(() => {
         Rest.unlock();
-        if (state.settings.autoRest && !d.warmup) Rest.start(state.settings.restSeconds);
+        if (state.settings.autoRest && !d.warmup) Rest.start(recuperoDi(exId));
         return DB.setsOfSession(state.session.id);
       })
       .then((sets) => {
         state.sets = sets;
         state.lastUsed[exId] = Date.now();
         state.resumable = null;
-        d.warmup = false;          // la prossima e' una serie di lavoro
-        // Peso e ripetizioni restano (di solito si ripetono), lo sforzo no: e'
-        // un giudizio su quella serie e non va copiato su quella dopo.
-        d.rpe = null;
+        // Dopo un riscaldamento il peso resta com'era; dopo una serie di
+        // lavoro si passa a quella dopo. Lo sforzo non si copia mai.
+        if (d.warmup) { d.warmup = false; d.rpe = null; }
+        else state.logDraft = bozza(state.exMap[exId]);
         renderLog();
         render();                  // aggiorna la lista dietro al pannello
       });
@@ -1452,7 +2074,7 @@ const App = (function () {
     items.slice(0, 80).forEach((it) => {
       const img = it.img && it.img.length ? Catalog.imageUrl(it.img[0]) : '';
       h += '<li data-cat="' + esc(it.id) + '"><div>' +
-        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : '<span class="ph">' + icon('dumbbell') + '</span>') +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : figuraPer(it.m[0], '')) +
         '<div style="min-width:0"><b>' + esc(it.n) + '</b><div class="muted small">' +
         esc(it.m.join(', ') + ' · ' + it.eq) + '</div></div></div>' +
         '<button class="icon-btn" data-act="cat-detail" data-id="' + esc(it.id) + '" aria-label="Dettagli" type="button">' +
@@ -1465,12 +2087,13 @@ const App = (function () {
   function mineListHtml(query) {
     const q = (query || '').toLowerCase();
     const items = state.exercises.filter((e) => !q || e.name.toLowerCase().indexOf(q) !== -1);
-    if (!items.length) return '<p class="empty">Nessun esercizio fra i tuoi. Cerca nel catalogo.</p>';
+    // Non e' fra i tuoi: mostro subito quelli del catalogo, senza farti cambiare linguetta.
+    if (!items.length) return Catalog.loaded() ? '<p class="muted small">Non \u00e8 fra i tuoi. Dal catalogo:</p>' + catalogListHtml(Catalog.search(query, {})) : '<p class="empty">Nessun esercizio fra i tuoi. Cerca nel catalogo.</p>';
     let h = '<ul class="list pick" id="ex-pick">';
     items.forEach((e) => {
       const img = thumbFor(e);
       h += '<li data-pick="' + e.id + '"><div>' +
-        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : '<span class="ph">' + icon('dumbbell') + '</span>') +
+        (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : figuraPer(e.muscle, '')) +
         '<div style="min-width:0"><b>' + esc(e.name) + '</b><div class="muted small">' +
         esc([e.muscle, e.equipment].filter(Boolean).join(' · ')) + '</div></div></div></li>';
     });
@@ -1537,7 +2160,7 @@ const App = (function () {
     }
 
     if (!Catalog.loaded()) {
-      listBox.innerHTML = '<p class="muted">Carico il catalogo (876 esercizi)\u2026</p>';
+      listBox.innerHTML = '<p class="muted">Carico il catalogo\u2026</p>';
       Catalog.load().then(() => renderPickList(restore)).catch((e) => {
         listBox.innerHTML = '<p class="empty">Catalogo non disponibile offline la prima volta: ' + esc(e.message) +
           '<br>Collegati a internet una volta sola, poi resta salvato.</p>';
@@ -1557,7 +2180,7 @@ const App = (function () {
     restorePickScroll(restore);
   }
 
-  function catalogDetailModal(catalogId, backToPick) {
+  function catalogDetailModal(catalogId, backToPick, dalManuale) {
     const it = Catalog.get(catalogId);
     if (!it) return;
     let h = '';
@@ -1565,16 +2188,25 @@ const App = (function () {
       h += '<div class="ex-gallery">' + it.img.map((i) =>
         '<img src="' + esc(Catalog.imageUrl(i)) + '" alt="Esecuzione di ' + esc(it.n) + '" loading="lazy" decoding="async">').join('') + '</div>';
     }
+    h += Muscles.both(it.m, it.s) + '<p class="legenda"><span class="on">' + esc(it.m.join(', ')) + '</span>' +
+      (it.s.length ? '<span class="sec">' + esc(it.s.join(', ')) + '</span>' : '') + '</p>';
     if (it.en && it.en !== it.n) h += '<p class="muted small">In inglese: ' + esc(it.en) + '</p>';
-    h += '<p class="muted">' + esc(it.m.join(', ')) + (it.s.length ? ' · secondari: ' + esc(it.s.join(', ')) : '') +
-      '<br>' + esc(it.eq) + ' · ' + esc(it.cat) + ' · ' + esc(it.lvl) + (it.f ? ' · ' + esc(it.f) : '') + '</p>';
+    h += '<p class="muted">' + esc(it.eq) + ' · ' + esc(it.cat) + ' · ' + esc(it.lvl) + (it.f ? ' · ' + esc(it.f) : '') + '</p>';
     if (it.r) {
       h += '<h3>Come si fa</h3><p class="ex-r-big">' + esc(it.r) + '</p>' + istruzioniInglese(it, false);
     } else if (it.ins.length) {
       h += '<h3>Esecuzione</h3>' + istruzioniInglese(it, true);
     }
-    h += '<button class="btn primary wide" data-act="cat-add" data-id="' + esc(it.id) + '" type="button">' +
-      (pickHandler ? 'Aggiungi all\u2019allenamento' : 'Aggiungi ai miei esercizi') + '</button>';
+    if (dalManuale) {
+      const pref = preferiti().indexOf(it.id) !== -1;
+      h += '<button class="btn primary huge" data-act="man-log" data-id="' + esc(it.id) + '" type="button">Registra adesso</button>' +
+        '<button class="btn wide" data-act="man-routine" data-id="' + esc(it.id) + '" type="button">' + icon('plus', 'sm') + ' Aggiungi a una scheda</button>' +
+        '<button class="btn wide stella' + (pref ? ' on' : '') + '" data-act="man-star" data-id="' + esc(it.id) + '" type="button">' + icon('star', 'sm') +
+        (pref ? ' Nei preferiti' : ' Metti nei preferiti') + '</button>';
+    } else {
+      h += '<button class="btn primary wide" data-act="cat-add" data-id="' + esc(it.id) + '" type="button">' +
+        (pickHandler ? 'Aggiungi all\u2019allenamento' : 'Aggiungi ai miei esercizi') + '</button>';
+    }
     if (backToPick) {
       h += '<button class="btn wide" data-act="pick-back" type="button">\u2190 Torna alla lista</button>';
     }
@@ -2003,7 +2635,7 @@ const App = (function () {
   function startRoutine(routineId) {
     const r = state.routines.filter((x) => x.id === routineId)[0];
     if (!r) return Promise.resolve();
-    const piano = (r.items || []).map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, routineId: r.id }));
+    const piano = (r.items || []).map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, rest: i.rest || null, routineId: r.id }));
     const s = state.session;
     if (s) {
       s.plan = s.plan || [];
@@ -2051,7 +2683,8 @@ const App = (function () {
     const r = state.routines.filter((x) => x.id === routineId)[0];
     if (!r) return Promise.resolve();
     r.items = r.items || [];
-    r.items.push({ exerciseId, sets: 3, reps: '8-12', note: '' });
+    const ex = state.exMap[exerciseId];
+    r.items.push({ exerciseId, sets: 3, reps: ex && ex.unit === 'time' ? '30' : '8-12', note: '' });
     return DB.put('routines', r).then(() => loadCore()).then(render);
   }
 
@@ -2175,6 +2808,121 @@ const App = (function () {
         state.logExId = null;
         closeModal();
         break;
+      case 'log-next':
+        openLog(id);
+        break;
+      case 'rest-toggle':
+        Rest.unlock();
+        if (Rest.running()) Rest.stop(); else Rest.start(recuperoDi(state.logExId));
+        break;
+      case 'ex-swap':
+        Catalog.load().then(() => cambiaModal(id)).catch((e) => toast(e.message, true));
+        break;
+      case 'swap-to':
+        cambiaCon(t.dataset.ex, id);
+        break;
+      case 'misure-salva':
+        salvaMisure();
+        break;
+      case 'salute-aggiorna':
+        toast('Leggo da Salute\u2026');
+        caricaSalute(true);
+        break;
+      case 'go-view':
+        go(t.dataset.view);
+        break;
+      case 'man-group':
+        state.man = manVuoto({ g: id, eq: state.man.eq });
+        render(); window.scrollTo(0, 0);
+        break;
+      case 'man-fav':
+        state.man = manVuoto({ fav: id, eq: state.man.eq });
+        render(); window.scrollTo(0, 0);
+        break;
+      case 'man-back':
+        state.man = manVuoto({ eq: state.man.eq });
+        render(); window.scrollTo(0, 0);
+        break;
+      case 'man-eq':
+        // toccare di nuovo l'attrezzo acceso lo spegne
+        state.man.eq = state.man.eq === t.dataset.v ? '' : t.dataset.v; state.man.max = 40; manAggiorna();
+        break;
+      case 'man-mu':
+        state.man.mu = t.dataset.v; state.man.max = 40; manAggiorna();
+        break;
+      case 'man-tutti':
+        state.man.fav = 'tutti'; render(); window.scrollTo(0, 0);
+        break;
+      case 'man-pulisci':
+        state.man = manVuoto({ eq: '' }); render(); window.scrollTo(0, 0);
+        break;
+      case 'sel-toggle':
+        selToggle(id, t);
+        break;
+      case 'sel-salva':
+        selSalva();
+        break;
+      case 'sel-annulla':
+        if (state.scelta.ids.length && !confirm('Lasciare perdere gli esercizi scelti?')) break;
+        state.scelta = null; go('schede');
+        break;
+      case 'nome-rapido':
+        $('#scheda-nome').value = t.dataset.v;
+        break;
+      case 'scheda-avanti':
+        iniziaScelta($('#scheda-nome').value.trim(), null);
+        break;
+      case 'item-serie': {
+        const r = state.routines.filter((x) => x.id === id)[0];
+        const it = r.items[Number(t.dataset.i)];
+        it.sets = Math.max(1, Math.min(12, (Number(it.sets) || 3) + Number(t.dataset.d)));
+        DB.put('routines', r).then(render);
+        break;
+      }
+      case 'man-more':
+        state.man.max += 40; manAggiorna();
+        break;
+      case 'man-open':
+        pickHandler = null;
+        if (/^mio:/.test(id)) openLog(id.slice(4));     // creato a mano: non c'e' una scheda da mostrare
+        else catalogDetailModal(id, false, true);
+        break;
+      case 'man-log':
+        Rest.unlock();
+        ensureExerciseFromCatalog(id).then((ex) => { render(); openLog(ex.id); }).catch((e) => toast(e.message, true));
+        break;
+      case 'man-routine':
+        scegliScheda(id);
+        break;
+      case 'man-to-routine':
+        ensureExerciseFromCatalog(t.dataset.cat).then((ex) => addExerciseToRoutine(id, ex.id))
+          .then(() => { closeModal(); toast('Aggiunto alla scheda'); }).catch((e) => toast(e.message, true));
+        break;
+      case 'man-star': {
+        const p = preferiti();
+        const nuovi = p.indexOf(id) === -1 ? p.concat(id) : p.filter((x) => x !== id);
+        DB.saveSettings({ preferiti: nuovi }).then((s) => { state.settings = s; catalogDetailModal(id, false, true); manAggiorna(); });
+        break;
+      }
+      case 'piani':
+        state.piano = {};
+        pianiModal();
+        break;
+      case 'piani-set':
+        state.piano[t.dataset.k] = t.dataset.v;
+        pianiModal();
+        $('#modal-card').scrollTop = 0;
+        break;
+      case 'piani-back': {
+        const P = state.piano;
+        if (P.level) delete P.level; else if (P.place) delete P.place; else delete P.goal;
+        pianiModal();
+        break;
+      }
+      case 'piani-crea':
+        t.disabled = true;
+        creaPiano();
+        break;
       case 'step':
         stepValue(t.dataset.f, Number(t.dataset.d));
         break;
@@ -2270,10 +3018,7 @@ const App = (function () {
         break;
       case 'end-session': {
         if (!confirm('Chiudere l\u2019allenamento?')) break;
-        const sess = state.session;
-        saveLiveHrToSession(sess)
-          .then(() => DB.endSession(sess.id))
-          .then(() => { Rest.stop(); HR.resetLive(); toast('Allenamento salvato'); return refresh(); });
+        chiudiAllenamento();
         break;
       }
       case 'save-session-note':
@@ -2319,13 +3064,9 @@ const App = (function () {
       case 'del-set':
         DB.deleteSet(id).then(() => { closeModal(); toast('Serie eliminata'); return refresh(); });
         break;
-      case 'routine-new': {
-        const name = prompt('Nome della scheda', 'Nuova scheda');
-        if (!name) break;
-        DB.createRoutine(name)
-          .then((r) => loadCore().then(() => { apriScheda(r.id); state.routineEdit = r.id; render(); }));
+      case 'routine-new':
+        nuovaScheda();
         break;
-      }
       case 'routine-rename': {
         const r = state.routines.filter((x) => x.id === id)[0];
         const name = prompt('Nome della scheda', r.name);
@@ -2339,20 +3080,8 @@ const App = (function () {
         DB.del('routines', id).then(() => loadCore()).then(() => apriScheda(null));
         break;
       case 'routine-add-ex':
-        pickExerciseModal((exId) => addExerciseToRoutine(id, exId), 'Aggiungi alla scheda');
+        iniziaScelta(state.routines.filter((x) => x.id === id)[0].name, id);
         break;
-      case 'item-edit': {
-        const r = state.routines.filter((x) => x.id === id)[0];
-        const i = Number(t.dataset.i);
-        const sets = prompt('Quante serie?', r.items[i].sets);
-        if (sets === null) break;
-        const reps = prompt('Quante ripetizioni? (es. 8-10)', r.items[i].reps);
-        if (reps === null) break;
-        r.items[i].sets = sets;
-        r.items[i].reps = reps;
-        DB.put('routines', r).then(() => loadCore()).then(render);
-        break;
-      }
       case 'item-up':
       case 'item-down':
       case 'item-del': {
@@ -2377,6 +3106,13 @@ const App = (function () {
         break;
       case 'exercise-new':
         newExerciseModal();
+        break;
+      case 'man-crea':
+        newExerciseModal((exId) => {
+          if (state.scelta) state.scelta.ids.push('mio:' + exId);
+          state.man = manVuoto({ fav: 'miei' });
+          render();
+        });
         break;
       case 'exercise-archive': {
         const ex = state.exMap[id];
@@ -2413,6 +3149,18 @@ const App = (function () {
       state.pick.scroll = 0;
       memSave();
       renderPickList(false);
+      return;
+    }
+    if (act === 'item-rest') {
+      const r = state.routines.filter((x) => x.id === t.dataset.id)[0];
+      r.items[Number(t.dataset.i)].rest = Number(t.value) || null;
+      DB.put('routines', r);
+      return;
+    }
+    if (act === 'item-reps') {
+      const r = state.routines.filter((x) => x.id === t.dataset.id)[0];
+      r.items[Number(t.dataset.i)].reps = t.value;
+      DB.put('routines', r);
       return;
     }
     if (act === 'progress-ex') { state.progressEx = t.value; renderProgressInto(); return; }
@@ -2503,6 +3251,12 @@ const App = (function () {
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
+    document.addEventListener('input', debounce(() => {
+      const q = $('#man-q');
+      if (!q || q.value === state.man.q) return;
+      state.man.q = q.value; state.man.max = 40;
+      manAggiorna();
+    }, 180));
 
     $('#tabbar').addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-view]');
@@ -2510,7 +3264,11 @@ const App = (function () {
       Rest.unlock();
       // Toccare Schede quando sei gia' in Schede riporta all'elenco.
       if (b.dataset.view === 'schede' && state.view === 'schede' && state.routineOpen) apriScheda(null);
-      else go(b.dataset.view);
+      // Lo stesso per il Manuale: si torna ai muscoli.
+      else if (b.dataset.view === 'manuale' && state.view === 'manuale') {
+        state.man = manVuoto();
+        render(); window.scrollTo(0, 0);
+      } else go(b.dataset.view);
     });
 
     $('#modal-close').addEventListener('click', () => { pickHandler = null; pickTitle = null; closeModal(); });

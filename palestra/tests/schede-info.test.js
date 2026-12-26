@@ -96,14 +96,14 @@ const check = (n, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : ' FAIL '
   await p.locator('.ex-row', { hasText: 'PANCA PIANA' }).first().click();
   await p.waitForTimeout(900);
   const box2 = (await p.locator('.scheda-box').innerText()).replace(/\s+/g, ' ');
-  check('mostra l obiettivo della scheda', /4\s*×\s*6-8/.test(box2), box2);
-  check('mostra quante serie hai fatto su quante', /2 di 4 serie/.test(box2), box2);
-  const w = await p.evaluate(() => document.querySelector('.sb-fill').style.width);
-  check('la barra di avanzamento e a meta', w === '50%', w);
+  check('mostra l obiettivo della scheda', /6-8 ripetizioni/.test(box2), box2);
+  check('mostra quante serie hai fatto su quante', /2\/4 serie/.test(box2), box2);
+  const w = await p.evaluate(() => document.querySelector('.cerchio.serie').style.getPropertyValue('--p'));
+  check('il cerchio di avanzamento e a meta', w === '0.5', w);
   await p.locator('[data-act="log-save"]').click(); await p.waitForTimeout(700);
   await p.locator('[data-act="log-save"]').click(); await p.waitForTimeout(900);
   const box3 = (await p.locator('.scheda-box').innerText()).replace(/\s+/g, ' ');
-  check('a 4 su 4 segna "fatto"', /4 di 4 serie · fatto/.test(box3), box3);
+  check('a 4 su 4 segna "fatto"', /4\/4 fatto/.test(box3), box3);
   await p.screenshot({ path: require('os').tmpdir() + '/palestra-shots/F3-obiettivo-scheda.png' });
   await p.locator('[data-act="close-log"]').click();
 

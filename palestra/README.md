@@ -33,7 +33,7 @@ il pannello di registrazione, premi + o − e registri. Tre tocchi.
   esercizio mostra le serie fatte su quelle previste e si spunta quando lo
   finisci. Frecce, matita e X per cambiarla stanno dietro a **Modifica**. Gli
   esercizi della scheda compaiono anche in Oggi, sotto "Ancora da fare".
-- **876 esercizi con foto**, ricercabili in italiano ("panca", "stacco",
+- **Oltre 1100 esercizi** (876 con foto), per attrezzo e per muscolo, ricercabili in italiano ("panca", "stacco",
   "trazioni"), ognuno con un riassunto in italiano di come si esegue.
 - **Testo grande**, da leggere a un braccio di distanza fra una serie e
   l'altra. In Altro → Testo si sceglie Normale, Grande (predefinito) o Molto

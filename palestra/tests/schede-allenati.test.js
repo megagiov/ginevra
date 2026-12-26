@@ -72,7 +72,7 @@ const fermaRecupero = (p) => p.evaluate(() => { const b = document.querySelector
   await p.waitForTimeout(900);
   check('si apre il pannello di quell esercizio', /alzate laterali/i.test(await p.locator('#modal-title').innerText()));
   const box = (await p.locator('.scheda-box').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check('il pannello mostra l obiettivo della scheda', /3\s*×\s*12-15/.test(box), box);
+  check('il pannello mostra l obiettivo della scheda', /12-15 ripetizioni/.test(box) && /0\/3 serie/.test(box), box);
   let ss = await sessioni(p);
   const aperta = ss.filter((s) => !s.endedAt)[0];
   check('l allenamento e partito con la scheda', ss.length === 1 && aperta && /push/i.test(aperta.name) && aperta.plan.length === 5,

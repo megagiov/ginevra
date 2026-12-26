@@ -71,7 +71,7 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   await p.waitForTimeout(500);
   const r2 = await radice();
   check('il testo cresce subito', r2 >= 24, r2 + ' px');
-  for (const v of ['oggi', 'schede', 'storico', 'progressi', 'impostazioni']) {
+  for (const v of ['oggi', 'schede', 'manuale', 'storico', 'impostazioni']) {
     await p.locator('#tabbar button[data-view="' + v + '"]').click();
     await p.waitForTimeout(500);
     const w = await p.evaluate(() => document.documentElement.scrollWidth);
