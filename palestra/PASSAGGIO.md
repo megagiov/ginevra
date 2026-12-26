@@ -112,14 +112,15 @@ chiesto anche volume e musica. Com'e' fatta:
 
 ## Cose in sospeso
 
-0. **Revisione del 26 dicembre (app 1.1, build 2)**: permesso Salute prima
-   dell'avvio, "end" con orario, stati spiegati (STATI_WATCH), recupero contato
-   dal Watch. Non ancora compilata su Xcode. L'app non era mai arrivata sul
-   Watch vero (la foto era un simulatore): si passa a TestFlight. Rimandati:
-   backup automatico su iCloud (serve un permesso in piu' nella firma) e
-   sessione Watch "mirrored" al posto di WatchConnectivity.
-1. **Prima installazione dell'app iPhone + Watch** dal Mac dell'utente:
-   aspettare il suo esito (errori di Xcode, permessi, Watch che parte o no).
+1. **App 1.1 (2) su TestFlight dal 26 dicembre 2026**: l'utente conferma che
+   funziona su iPhone e Watch veri. Manca l'esito di un allenamento intero.
+   - La build scade dopo 90 giorni (circa 26 marzo 2027): ricaricarla prima,
+     alzando `CURRENT_PROJECT_VERSION` in tutti e due i target.
+   - Da aprile 2027 Apple accetta solo app fatte con Xcode 27. Il Mac
+     dell'utente usa l'SDK 26.5 e risulta Intel: verificare se lo supporta.
+   - Xcode non vede il suo Watch: per installare si usa solo TestFlight.
+   - Rimandati: backup automatico su iCloud (permesso in piu' nella firma) e
+     sessione Watch "mirrored" al posto di WatchConnectivity.
 2. **Spostamento sull'hosting di startupmoda.com** (WordPress su Aruba).
    L'utente ha chiesto se conviene; gli e' stato proposto, in ordine:
    backup automatico e sincronizzazione tra dispositivi; battito del Watch
