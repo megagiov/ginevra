@@ -137,6 +137,13 @@ final class AppModel: ObservableObject {
         call("HR.nativeSamples(\(json(batch)))")
     }
 
+    /// +30 premuto sul Watch: aggiorno il conto alla rovescia della pagina.
+    func watchExtendedRest(until: Double) {
+        restUntil = until
+        cancelRestNotice()
+        call("Native.restUntil(\(Int64(until)))")
+    }
+
     func watchSays(state: String) {
         setWatchState(state == "finito" ? "spento" : state)
     }

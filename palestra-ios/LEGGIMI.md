@@ -66,7 +66,10 @@ Da quel momento usa l'app nuova. Puoi togliere dalla Home quella vecchia.
   su una scheda): sul Watch parte l'allenamento. Se non parte, tocca il
   cuore in alto → *Avvia sul Watch*, oppure apri Palestra sul Watch → *Avvia
   ora*.
-- Sul Watch scorri in verticale: **battito e tempo**, **Termina**, **musica**.
+- Sul Watch battito, tempo, **+30** e musica stanno nella stessa schermata.
+  La corona regola il volume. Scorrendo di lato: **Termina** e musica grande.
+- Lo schermo del Watch resta acceso, attenuato col polso abbassato, se e'
+  attivo *Impostazioni → Schermo e luminosita' → Always On*.
 - Premi *Termina* sull'iPhone: l'allenamento si chiude anche sul Watch e
   finisce in Salute, con battito e calorie.
 - Per gli allenamenti vecchi senza battito, nello Storico c'è *Prendi il

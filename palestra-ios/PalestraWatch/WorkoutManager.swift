@@ -242,6 +242,8 @@ final class WorkoutManager: NSObject, ObservableObject {
         case "restStop":
             stopRest()
         case "buzz":
+            // Se qui ho allungato il recupero, l'avviso del telefono e' vecchio.
+            if let end = restEnd, end.timeIntervalSinceNow > 3 { return }
             buzz()
         default:
             break
@@ -260,6 +262,17 @@ final class WorkoutManager: NSObject, ObservableObject {
         restTimer = Timer.scheduledTimer(withTimeInterval: left, repeats: false) { _ in
             Task { @MainActor in WorkoutManager.shared.buzz() }
         }
+    }
+
+    /// +30: allunga il recupero, o ne fa partire uno se era gia' finito.
+    /// Lo dice anche al telefono, cosi' i due conti restano uguali.
+    func addRest(seconds: TimeInterval) {
+        guard running else { return }
+        let from = max(restEnd ?? Date(), Date())
+        let until = from.addingTimeInterval(seconds)
+        startRest(until: until)
+        WKInterfaceDevice.current().play(.click)
+        tell(["restUntil": (until.timeIntervalSince1970 * 1000).rounded()])
     }
 
     private func stopRest() {
