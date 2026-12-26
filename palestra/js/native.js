@@ -19,7 +19,8 @@
  *       request domanda con risposta (es. battiti da Salute fra due orari)
  *
  *   app -> pagina   Native.reply(id, dati), HR.nativeSample(bpm, t),
- *                   HR.nativeSamples([[t, bpm], ...]), Native.status({...})
+ *                   HR.nativeSamples([[t, bpm], ...]), Native.status({...}),
+ *                   Native.restUntil(ms)
  */
 const Native = (function () {
   let seq = 0;
@@ -65,6 +66,10 @@ const Native = (function () {
   }
 
   function onStatus(fn) { ascoltatori.push(fn); }
+  // +30 premuto sul Watch: la fine del recupero, in millisecondi.
+  let suRecupero = null;
+  function onRest(fn) { suRecupero = fn; }
+  function restUntil(ms) { if (suRecupero) suRecupero(Number(ms)); }
   function watchState() { return stato.watch || 'spento'; }
   function watchDetail() { return stato.detail || ''; }
 
@@ -72,5 +77,5 @@ const Native = (function () {
   // pulsanti che servono solo li' (Musica) e nasconde quelli inutili.
   if (ok()) document.documentElement.classList.add('nativa');
 
-  return { ok, send, request, reply, status, onStatus, watchState, watchDetail };
+  return { ok, send, request, reply, status, onStatus, onRest, restUntil, watchState, watchDetail };
 })();

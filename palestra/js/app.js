@@ -289,6 +289,22 @@ const App = (function () {
       paint();
     }
 
+    // Il recupero e' stato allungato dal Watch: seguo la sua fine, senza
+    // rimandargliela.
+    function setUntil(ms) {
+      if (!ms || ms <= Date.now()) return;
+      if (!iv) total = 0;
+      endAt = ms;
+      total = Math.max(total, (ms - Date.now()) / 1000);
+      $('#rest-bar').hidden = false;
+      $('#rest-bar').classList.remove('done');
+      document.body.classList.add('rest-on');
+      scheduleBeep((ms - Date.now()) / 1000);
+      clearInterval(iv);
+      iv = setInterval(paint, 250);
+      paint();
+    }
+
     // Tornando sull'app dopo aver bloccato lo schermo: se il recupero e'
     // finito nel frattempo lo chiudo senza bip tardivi.
     function resync() {
@@ -309,7 +325,7 @@ const App = (function () {
         vibrazione: canVibrate() };
     }
 
-    return { start, stop, adjust, unlock, resync, test, canVibrate, reset: () => { ctxMode = null; } };
+    return { start, stop, adjust, setUntil, unlock, resync, test, canVibrate, reset: () => { ctxMode = null; } };
   })();
 
   /* ================= schermo acceso ================= */
@@ -1397,6 +1413,7 @@ const App = (function () {
   };
   // Se il Watch non parte lo dico subito, senza aspettare che tocchi il cuore.
   let watchDetto = '';
+  Native.onRest((ms) => Rest.setUntil(ms));
   Native.onStatus((s) => {
     const guaio = ['non installata', 'non abbinato', 'permesso', 'errore', 'non raggiungibile'].indexOf(s.watch) !== -1;
     if (guaio && state.session && watchDetto !== s.watch) toast('Battito: ' + STATI_WATCH[s.watch], true);
