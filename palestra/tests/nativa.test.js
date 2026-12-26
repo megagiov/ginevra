@@ -226,6 +226,35 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   check('Termina dal polso: vale l ora del polso, col riepilogo', fin === fineT && (await p.locator('.riepilogo').count()) === 1, String(fin - fineT));
   check('al Watch il programma sparisce', (await msg('plan')).slice(-1)[0].plan === '');
 
+  console.log('\n== scheda avviata dal Watch, telefono bloccato ==');
+  await p.evaluate(() => { window.__msg = []; });
+  await p.reload(); await p.waitForTimeout(1800);
+  const sch = JSON.parse((await msg('routines')).slice(-1)[0].routines);
+  const gambe = sch.filter((r) => r.name === 'Gambe')[0];
+  check('le schede arrivano al Watch con i pesi dell ultima volta', !!gambe && gambe.ex.length === 2 && gambe.ex[0].rest === 60 && gambe.ex[0].next.length === 3 && gambe.ex[0].next[0][0] === 115, JSON.stringify(gambe));
+  const ses = await p.evaluate(async (g) => {
+    const m = Date.now(), min = 60000, session = 'polso-prova';
+    const q = (id, ex, w, t) => ({ id: 'polso-' + id, session, ex, w, r: 10, t });
+    // un allenamento dimenticato aperto sul telefono
+    const v = await DB.startSession({ name: 'dimenticato' }); v.startedAt = m - 60 * min; await DB.put('sessions', v);
+    sessionStorage.setItem('polso', JSON.stringify([
+      { id: 'avvio-1', session, start: true, routine: g.id, name: g.name, t: m - 40 * min },
+      q('x1', g.ex[0].id, 115, m - 35 * min), q('x2', g.ex[0].id, 135, m - 3 * min)]));
+    return { session, v: v.id };
+  }, gambe);
+  await p.reload(); await p.waitForTimeout(1800);
+  const st = await p.evaluate(async (d) => {
+    const a = await DB.activeSession(), v = await DB.get('sessions', d.v), l = await DB.setsOfSession(d.session);
+    return { attiva: a && a.id, nome: a && a.name, piano: a && a.plan.length, vecchio: !!v.endedAt, serie: l.map((x) => x.weight).join() };
+  }, ses);
+  check('l allenamento nasce sul telefono con le sue serie', st.attiva === 'polso-prova' && st.nome === 'Gambe' && st.piano === 2 && st.serie === '115,135', JSON.stringify(st));
+  check('quello dimenticato si chiude', st.vecchio);
+  const pw = JSON.parse((await msg('plan')).slice(-1)[0].plan);
+  check('e il Watch ritrova lo stesso allenamento', pw.session === 'polso-prova' && pw.ex[0].done === 2 && pw.ids.length === 2, JSON.stringify(pw.ex[0]));
+  await p.evaluate((d) => { sessionStorage.setItem('polso', JSON.stringify([{ id: 'fine-2', session: d.session, end: true, t: Date.now() }])); Native.wrist(); }, ses);
+  await p.waitForTimeout(1500);
+  check('e si chiude dal polso', !(await p.evaluate(() => DB.activeSession())));
+
   console.log('\n== fine recupero ==');
   await p.evaluate(() => { window.__msg = []; });
   await p.locator('#tabbar button[data-view="impostazioni"]').click(); await p.waitForTimeout(600);

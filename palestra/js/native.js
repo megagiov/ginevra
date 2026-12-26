@@ -20,6 +20,7 @@
  *               riepilogo per la pagina Salute: healthSummary; serie registrate
  *               dal polso e non ancora ritirate: wrist)
  *       plan    programma di oggi per il Watch (testo JSON, vuoto = niente)
+ *       routines  le schede (testo JSON), per partire dal Watch
  *       wristAck  serie dal polso scritte: l'app puo' toglierle dalla coda
  *
  *   app -> pagina   Native.reply(id, dati), HR.nativeSample(bpm, t),
