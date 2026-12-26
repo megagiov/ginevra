@@ -24,35 +24,27 @@ struct WorkoutPage: View {
 
     @State private var asking = false
 
-    var body: some View {
-        NavigationStack { page }
-    }
+    /// Fin dove arriva la copertina nella vista di sistema della musica, in
+    /// parte dell'altezza dello schermo (misurato su Ultra). Sotto restano
+    /// titolo e tasti.
+    private let coverEnd = 0.575
 
-    @ViewBuilder private var page: some View {
+    var body: some View {
         if workout.running {
-            ZStack {
-                VStack(spacing: 4) {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in strip(at: ctx.date) }
-                        .frame(height: log.exercise == nil ? 44 : 38)
-                    HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
-                        .padding(.horizontal, 8)
-                    if let e = log.exercise { SetRow(exercise: e) }
-                    // Comandi di sistema: valgono per qualunque app.
-                    NowPlayingView()
+            ZStack(alignment: .top) {
+                // La vista di sistema non si rimpicciolisce: se le si da' poco
+                // spazio taglia i tasti. Le lascio tutto lo schermo e copro la
+                // copertina con i dati dell'allenamento.
+                NowPlayingView()
+                    .opacity(dimmed ? 0 : 1)
+                GeometryReader { geo in
+                    Color.black.frame(height: geo.size.height * (dimmed ? 1 : coverEnd))
                 }
-                .opacity(dimmed ? 0 : 1)
+                .ignoresSafeArea()
                 if dimmed {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in big(at: ctx.date) }
-                }
-            }
-            .toolbar {
-                // In alto a sinistra, accanto all'ora: sempre in vista.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { asking = true } label: {
-                        Image(systemName: workout.paused ? "pause.fill" : "stop.fill")
-                            .foregroundStyle(workout.paused ? .yellow : .red)
-                    }
-                    .accessibilityLabel("Pausa o termina")
+                } else {
+                    panel
                 }
             }
             .confirmationDialog(workout.paused ? "In pausa" : "Allenamento", isPresented: $asking) {
@@ -63,28 +55,56 @@ struct WorkoutPage: View {
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "dumbbell.fill").font(.largeTitle).foregroundStyle(.orange)
-                Text(workout.problem ?? "Si avvia da solo quando apri un allenamento sull'iPhone.")
+                Text(workout.problem ?? "Apri una scheda sull'iPhone e premi Allenati: qui registri le serie.")
                     .multilineTextAlignment(.center)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Avvia ora") { workout.start() }
+                Button("Solo battito") { workout.start() }
                     .tint(.orange)
             }
             .padding(.horizontal, 4)
         }
     }
 
-    /// Riga in alto: battito, recupero (o durata) e +30 secondi.
+    private var panel: some View {
+        VStack(spacing: 4) {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in strip(at: ctx.date) }
+                .frame(height: 38)
+            HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
+                .padding(.horizontal, 8)
+            if let e = log.exercise {
+                SetRow(exercise: e)
+            } else {
+                Text("Per le serie apri una scheda sull'iPhone")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(height: 34)
+            }
+        }
+    }
+
+    /// Riga in alto: pausa o fine, battito, recupero (o durata) e +30 secondi.
     private func strip(at now: Date) -> some View {
         HStack(spacing: 6) {
+            Button { asking = true } label: {
+                Image(systemName: workout.paused ? "pause.fill" : "stop.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(workout.paused ? .yellow : .red)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(Color.gray.opacity(0.3)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pausa o termina")
             HStack(spacing: 2) {
                 Image(systemName: "heart.fill").font(.caption2).foregroundStyle(.red)
                 Text(bpmText)
-                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
             }
             Spacer(minLength: 0)
             Text(clock(at: now))
-                .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(resting(at: now) ? Color.orange : Color.yellow)
             Button { workout.addRest(seconds: 30) } label: {
                 Text("+30")
@@ -96,7 +116,7 @@ struct WorkoutPage: View {
             .accessibilityLabel("Aggiungi 30 secondi di recupero")
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)
         .padding(.horizontal, 6)
     }
 
