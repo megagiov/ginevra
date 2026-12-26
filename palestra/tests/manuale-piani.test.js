@@ -44,9 +44,46 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   await click('[data-act="man-to-routine"]', 700);
   check('aggiunto a una scheda', /aggiunto/i.test(await p.locator('#toast').innerText()));
   await click('[data-act="man-back"]');
-  await click('[data-act="man-fav"]');
+  await click('[data-act="man-fav"][data-id="pref"]');
   check('il preferito si ritrova', (await p.locator('.man .ex-row').count()) === 1);
   check('niente scroll orizzontale', (await largo()) <= 390);
+
+  console.log('\n== ricerca: come si parla ==');
+  const cerca = await p.evaluate(() => {
+    const t = (q) => { const r = Catalog.find(q); return { n: r.items.length, circa: r.circa, primo: r.items[0] ? r.items[0].n : '', tutti: r.items.slice(0, 5).map((x) => x.n).join('|') }; };
+    return { flessioni: t('flessioni'), scambio: t('petto manubri'), scambio2: t('manubri petto'), errore: t('bilancere'), errore2: t('trazzioni'), sing: t('bicipite'), niente: t('unicorno'), push: t('pushup'), panca: t('panca') };
+  });
+  check('flessioni trova i piegamenti', /^Piegamenti/.test(cerca.flessioni.primo), cerca.flessioni.tutti);
+  check('l ordine delle parole non conta', cerca.scambio.tutti === cerca.scambio2.tutti && /manubri/i.test(cerca.scambio.primo), cerca.scambio.tutti);
+  check('perdona gli errori', /bilanciere/i.test(cerca.errore.primo) && /trazioni/i.test(cerca.errore2.primo), cerca.errore.primo + ' / ' + cerca.errore2.primo);
+  check('singolare, inglese, panca', cerca.sing.n > 50 && /piegamenti|push/i.test(cerca.push.primo) && /^Panca/.test(cerca.panca.primo));
+  check('una parola inventata non trova niente', cerca.niente.n === 0);
+
+  console.log('\n== prima l attrezzo, poi il muscolo ==');
+  await click('#tabbar [data-view="manuale"]');
+  await click('.attrezzo[data-v="Corpo libero"]');
+  await click('[data-act="man-group"][data-id="petto"]');
+  const soloCl = await p.locator('.man .ex-meta').allInnerTexts();
+  check('restano solo quelli a corpo libero', soloCl.length > 15 && soloCl.every((x) => /Corpo libero/.test(x)), soloCl.length + '');
+
+  console.log('\n== creare una scheda ==');
+  await click('#tabbar [data-view="schede"]');
+  await click('[data-act="routine-new"]');
+  await click('.nomi .chip:has-text("Braccia")');
+  await click('[data-act="scheda-avanti"]', 600);
+  await p.locator('#man-q').fill('curl manubri'); await p.waitForTimeout(500);
+  await p.locator('[data-act="sel-toggle"]').nth(0).click(); await p.locator('[data-act="sel-toggle"]').nth(1).click();
+  await p.locator('#man-q').fill('dip'); await p.waitForTimeout(500);
+  await p.locator('[data-act="sel-toggle"]').nth(0).click(); await p.locator('[data-act="sel-toggle"]').nth(1).click(); await p.locator('[data-act="sel-toggle"]').nth(1).click();
+  const barra = await p.locator('#sel-barra').innerText();
+  check('la barra conta gli scelti', /3 esercizi/.test(barra), barra);
+  await click('#sel-barra', 1500);
+  check('scheda salvata e aperta', /braccia/i.test(await p.locator('.scheda-title').innerText()) && (await p.locator('.mod-lista li').count()) === 3);
+  await click('[data-act="item-serie"][data-d="1"]');
+  await p.locator('[data-act="item-reps"]').first().selectOption('12-15'); await p.waitForTimeout(300);
+  await click('[data-act="routine-edit"]');
+  check('serie e ripetizioni cambiate', /4 × 12-15/.test(await p.locator('.ex-row .ex-last').first().innerText()), await p.locator('.ex-row .ex-last').first().innerText());
+  await click('[data-act="routine-close"]');
 
   console.log('\n== piani: tutte le combinazioni esistono ==');
   const piani = await p.evaluate(() => {
@@ -87,6 +124,44 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   await click('[data-act="log-next"]', 600);
   check('Prossimo apre il secondo', /2 di 5/i.test(await box()), await box());
   await click('[data-act="close-log"]');
+
+  console.log('\n== un allenamento vero: piramide, recuperi, prossimo, riepilogo ==');
+  await p.evaluate(async () => {
+    const s0 = await DB.activeSession(); if (s0) await DB.endSession(s0.id);
+    const r = (await DB.listRoutines()).filter((x) => x.name === 'Gambe')[0];
+    r.items = [Object.assign(r.items[4], { rest: 60, reps: '8-10' }), r.items[0]];
+    await DB.put('routines', r);
+    const s = await DB.startSession({ name: 'vecchio' });
+    for (const w of [110, 130, 150, 160]) await DB.addSet({ sessionId: s.id, exerciseId: r.items[0].exerciseId, weight: w, reps: 10, warmup: false, note: '' });
+    const t = Date.now() - 7 * 86400000; let i = 0;
+    for (const x of (await DB.setsOfSession(s.id)).sort((m, n) => m.weight - n.weight)) { x.ts = t + (i++) * 1000; await DB.put('sets', x); }
+    s.startedAt = t; s.endedAt = t + 3600000; await DB.put('sessions', s);
+  });
+  await p.reload(); await p.waitForTimeout(1800);
+  await click('#tabbar [data-view="schede"]');
+  if (await p.locator('[data-act="routine-close"]').count()) await click('[data-act="routine-close"]');
+  await click('[data-act="routine-open"]:has-text("Gambe")');
+  await click('[data-act="start-routine"]', 900);
+  check('consiglia di salire', (await p.locator('.consiglio').count()) === 1);
+  const inVista = await p.evaluate(() => {
+    const giu = (q) => document.querySelector(q).closest('.stepper').getBoundingClientRect().bottom;
+    return { reps: Math.round(giu('#val-reps')), pulsante: Math.round(document.querySelector('#modal-body .btn.huge').getBoundingClientRect().top) };
+  });
+  check('peso, ripetizioni e Registra insieme nello schermo', inVista.reps <= inVista.pulsante, JSON.stringify(inVista));
+  const pesi = [];
+  for (let i = 0; i < 4; i++) {
+    if (i === 1) for (let k = 0; k < 2; k++) await click('[data-act="step"][data-f="weight"][data-d="1"]', 60);   // oggi 5 kg in piu'
+    pesi.push(await p.locator('#val-weight').innerText());
+    await click('[data-act="log-save"]', 800);
+    if (i === 0) check('recupero di questo esercizio: 1 minuto', /00:5\d|01:00/.test(await p.locator('#c-rest').innerText()), await p.locator('#c-rest').innerText());
+  }
+  check('segue la piramide e l aumento di oggi', pesi.join(' ') === '110 135 155 165', pesi.join(' '));
+  const gr = p.locator('#modal-body .btn.huge');
+  check('finite le serie, il pulsante grande e il prossimo', /prossimo/i.test(await gr.innerText()) && (await gr.boundingBox()).y < 844, await gr.innerText());
+  await click('[data-act="close-log"]');
+  await click('[data-act="end-session"]', 1500);
+  const rie = (await p.locator('.riepilogo').innerText()).replace(/\s+/g, ' ');
+  check('riepilogo con record e invio al personal', /4 serie/i.test(rie) && /Record: Calf/i.test(rie) && /personal/i.test(rie), rie);
 
   console.log('\n== salute ==');
   await click('#tabbar [data-view="storico"]', 600);

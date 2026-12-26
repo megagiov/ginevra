@@ -67,7 +67,8 @@ Da quel momento usa l'app nuova. Puoi togliere dalla Home quella vecchia.
   cuore in alto → *Avvia sul Watch*, oppure apri Palestra sul Watch → *Avvia
   ora*.
 - Sul Watch battito, tempo, **+30** e musica stanno nella stessa schermata.
-  La corona regola il volume. Scorrendo di lato: **Termina** e musica grande.
+  La corona regola il volume. Il pulsante rosso in alto a
+  sinistra: **Pausa** e **Termina**. Scorrendo di lato: musica grande.
 - Lo schermo del Watch resta acceso, attenuato col polso abbassato, se e'
   attivo *Impostazioni → Schermo e luminosita' → Always On*.
 - Premi *Termina* sull'iPhone: l'allenamento si chiude anche sul Watch e

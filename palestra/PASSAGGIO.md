@@ -118,11 +118,22 @@ nostra, `js/muscles.js`.
 
 - **Manuale** (voce in basso): 14 gruppi, ricerca, attrezzi, preferiti. I
   comuni vengono prima (`Catalog.group`). Progressi e' passato sotto Storico.
-- **63 esercizi nuovi** in `tools/extra-it.json`, senza foto: si vede la figura.
+- **Libreria**: 241 esercizi nuovi (in tutto oltre 1100) in `tools/extra-it.json`, senza foto: si vede la figura.
   Dopo una modifica: `node tools/aggiungi-extra.js`, poi `versione.js`.
+- **Ricerca** in `Catalog.find`: sinonimi, singolari, errori di battitura. Le
+  parole in piu' stanno in PIU_MUSCOLO, PIU_NOME, PIU_ATTREZZO; gli attrezzi
+  corretti in `tools/attrezzi-it.json`. Prima l'attrezzo, poi il muscolo.
+- **Creare una scheda**: stesso Manuale in modalita' scelta (`state.scelta`).
+- **Watch**: pulsante rosso per Pausa e Termina; Termina chiude anche la pagina.
+- **DA APPROVARE**: l'utente vuole vedere le anteprime prima di pubblicare.
 - **Piani pronti** in `js/plans.js` (8 obiettivi, 2 luoghi, 4 livelli): creano
   schede normali. Nessun peso consigliato, per scelta.
 - **Guida** nel pannello: cerchi, "Prossimo", "Cambia" (vale solo per oggi).
+- **Prova da atleta (26 dicembre)**: `bozza()` propone la serie n dell'ultima
+  volta (piramidi), piu' o meno la differenza di oggi; recupero per esercizio
+  in `item.rest` (`recuperoDi`); finite le serie il pulsante grande diventa
+  "Prossimo"; `consiglioCarico()` suggerisce di salire; alla fine si va su Oggi
+  con il riepilogo (`state.riepilogo`, solo in memoria: sparisce ricaricando).
 - **Salute** (Storico > Salute): richiesta `healthSummary`, solo lettura, dati
   non salvati ne' messi nel backup. Serve l'app 1.3. Misure a mano in
   `settings.misure`.

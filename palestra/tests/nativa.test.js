@@ -162,6 +162,12 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   check('il cuore spiega cosa fare', /tocca Installa/.test(spiega) && /prova/.test(spiega), spiega.slice(0, 160));
   await p.locator('#modal-close').click(); await p.waitForTimeout(300);
 
+  console.log('\n== Termina toccato sul Watch ==');
+  check('prima l allenamento e aperto', (await p.locator('.session-bar:not(.resume)').count()) === 1);
+  await p.evaluate(() => Native.endFromWatch());
+  await p.waitForTimeout(1500);
+  check('si chiude e si salva anche sull iPhone', (await p.locator('.session-bar:not(.resume)').count()) === 0 && /salvato/i.test(await p.locator('#toast').innerText()));
+
   console.log('\n== fine recupero ==');
   await p.evaluate(() => { window.__msg = []; });
   await p.locator('#tabbar button[data-view="impostazioni"]').click(); await p.waitForTimeout(600);

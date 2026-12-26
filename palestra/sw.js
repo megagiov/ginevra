@@ -8,8 +8,8 @@
  *
  * VERSION e DATA_VERSION li scrive tools/versione.js: sono l'impronta dei
  * file. Se non cambiano, il telefono non scarica mai la versione nuova. */
-const VERSION = '695cf31986';
-const DATA_VERSION = '8c6b9694e0';
+const VERSION = 'bb93c0b010';
+const DATA_VERSION = '1e598b41e4';
 const SHELL = 'palestra-shell-' + VERSION;
 const DATA = 'palestra-data-' + DATA_VERSION;
 const IMAGES = 'palestra-img';           // niente versione: le foto non cambiano mai

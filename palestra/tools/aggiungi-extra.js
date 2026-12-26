@@ -12,6 +12,10 @@ function aggiungi(cat) {
     id: 'nuovo-' + id, n, en, m, s, eq, cat: tipo || 'Forza', lvl, f, img: [], ins: [], r,
     k: [m, s].join(' ').replace(/,/g, ' ').toLowerCase()
   }));
+  // Nel dataset molti esercizi a corpo libero stanno sotto "Altro": cosi' il
+  // filtro per attrezzo non li trovava.
+  const attrezzi = require('./attrezzi-it.json');
+  cat.items.forEach((i) => { if (attrezzi[i.id]) i.eq = attrezzi[i.id]; });
   const nomi = {};
   cat.items = cat.items.filter((i) => !/^nuovo-/.test(i.id));
   cat.items.forEach((i) => { nomi[i.n.toLowerCase()] = 1; });

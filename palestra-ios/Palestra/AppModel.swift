@@ -151,6 +151,11 @@ final class AppModel: ObservableObject {
         call("Native.restUntil(\(Int64(until)))")
     }
 
+    /// "Termina" sul polso: la pagina chiude e salva il suo allenamento.
+    func watchEndedWorkout() {
+        call("Native.endFromWatch()")
+    }
+
     func watchSays(state: String) {
         setWatchState(state == "finito" ? "spento" : state)
     }

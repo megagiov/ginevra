@@ -8,6 +8,7 @@ import WatchConnectivity
 ///                      ["state": "attivo" | "finito"]
 ///                      (o "permesso" | "errore" se non e' partito)
 ///                      ["restUntil": millisecondi]   recupero allungato (+30)
+///                      ["userEnded": true]   "Termina" toccato sul polso
 /// Al Watch vanno:      ["cmd": "start" | "end" | "buzz" | "rest" | "restStop",
 ///                       "sent": millisecondi, "until": fine del recupero]
 final class WatchLink: NSObject, WCSessionDelegate {
@@ -64,6 +65,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
             }
             if let until = message["restUntil"] as? Double {
                 model.watchExtendedRest(until: until)
+            }
+            if message["userEnded"] as? Bool == true {
+                model.watchEndedWorkout()
             }
             if let state = message["state"] as? String {
                 model.watchSays(state: state)

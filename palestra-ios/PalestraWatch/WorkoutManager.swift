@@ -11,6 +11,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     @Published var bpm: Int?
     @Published var running = false
     @Published var startDate: Date?
+    @Published var paused = false
     @Published var calories: Int = 0
     @Published var minBpm: Int?                 // minimo e massimo dell'allenamento
     @Published var maxBpm: Int?
@@ -138,6 +139,22 @@ final class WorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    /// Tempo di allenamento senza le pause.
+    func elapsed(at now: Date) -> TimeInterval {
+        builder?.elapsedTime(at: now) ?? 0
+    }
+
+    func togglePause() {
+        guard let s = session, !ending else { return }
+        if paused { s.resume() } else { s.pause() }
+    }
+
+    /// "Termina" toccato sul polso: si chiude anche l'allenamento sull'iPhone.
+    func endFromWrist() {
+        tell(["userEnded": true])
+        end()
+    }
+
     func end() {
         safetyTimer?.invalidate()
         safetyTimer = nil
@@ -156,6 +173,7 @@ final class WorkoutManager: NSObject, ObservableObject {
         builder = nil
         running = false
         ending = false
+        paused = false
         bpm = nil
         stopRest()
         flush()
@@ -310,8 +328,9 @@ final class WorkoutManager: NSObject, ObservableObject {
 extension WorkoutManager: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
-        if toState == .ended {
-            Task { @MainActor in self.finished(at: date) }
+        Task { @MainActor in
+            if toState == .ended { self.finished(at: date) }
+            else { self.paused = toState == .paused }
         }
     }
 

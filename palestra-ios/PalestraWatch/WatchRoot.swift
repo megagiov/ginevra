@@ -1,15 +1,14 @@
 import SwiftUI
 import WatchKit
 
-/// Pagina principale: battito, tempo e musica insieme. Scorrendo di lato:
-/// Termina, e i comandi musica a tutto schermo. La corona regola il volume.
+/// Pagina principale: battito, tempo, musica e il pulsante rosso per pausa e
+/// fine. Scorrendo di lato: musica a tutto schermo. La corona regola il volume.
 struct WatchRoot: View {
     @EnvironmentObject var workout: WorkoutManager
 
     var body: some View {
         TabView {
             WorkoutPage()
-            ControlsPage()
             NowPlayingView()
         }
         .tabViewStyle(.page)
@@ -22,7 +21,13 @@ struct WorkoutPage: View {
     // vero col polso abbassato: lo schermo resta acceso ma attenuato
     @Environment(\.isLuminanceReduced) private var dimmed
 
+    @State private var asking = false
+
     var body: some View {
+        NavigationStack { page }
+    }
+
+    @ViewBuilder private var page: some View {
         if workout.running {
             ZStack {
                 VStack(spacing: 4) {
@@ -37,6 +42,21 @@ struct WorkoutPage: View {
                 if dimmed {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in big(at: ctx.date) }
                 }
+            }
+            .toolbar {
+                // In alto a sinistra, accanto all'ora: sempre in vista.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { asking = true } label: {
+                        Image(systemName: workout.paused ? "pause.fill" : "stop.fill")
+                            .foregroundStyle(workout.paused ? .yellow : .red)
+                    }
+                    .accessibilityLabel("Pausa o termina")
+                }
+            }
+            .confirmationDialog(workout.paused ? "In pausa" : "Allenamento", isPresented: $asking) {
+                Button("Termina e salva", role: .destructive) { workout.endFromWrist() }
+                Button(workout.paused ? "Riprendi" : "Pausa") { workout.togglePause() }
+                Button("Continua", role: .cancel) {}
             }
         } else {
             VStack(spacing: 6) {
@@ -81,7 +101,7 @@ struct WorkoutPage: View {
     /// Polso abbassato: solo tempo e battito, grandi.
     private func big(at now: Date) -> some View {
         VStack(spacing: 2) {
-            Text(resting(at: now) ? "Recupero" : "Allenamento")
+            Text(workout.paused ? "In pausa" : resting(at: now) ? "Recupero" : "Allenamento")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Text(clock(at: now))
@@ -110,8 +130,7 @@ struct WorkoutPage: View {
         if let end = workout.restEnd, end > now {
             return format(Int(end.timeIntervalSince(now).rounded(.up)))
         }
-        guard let start = workout.startDate else { return "0:00" }
-        return format(max(0, Int(now.timeIntervalSince(start))))
+        return format(max(0, Int(workout.elapsed(at: now))))
     }
 
     private func format(_ s: Int) -> String {
@@ -166,31 +185,5 @@ struct HeartBar: View {
 
     private func position(_ v: Int) -> CGFloat {
         CGFloat(min(1, max(0, (Double(v) - floorBpm) / max(1, hrMax - floorBpm))))
-    }
-}
-
-struct ControlsPage: View {
-    @EnvironmentObject var workout: WorkoutManager
-    @State private var confirm = false
-
-    var body: some View {
-        VStack(spacing: 10) {
-            if workout.running {
-                Button(role: .destructive) { confirm = true } label: {
-                    Label("Termina", systemImage: "xmark")
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                Text("Chiude l'allenamento sul Watch e lo salva in Salute. Sull'iPhone lo chiudi da Palestra.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            } else {
-                Text("Nessun allenamento in corso").foregroundStyle(.secondary)
-            }
-        }
-        .confirmationDialog("Terminare l'allenamento sul Watch?", isPresented: $confirm) {
-            Button("Termina", role: .destructive) { workout.end() }
-        }
     }
 }

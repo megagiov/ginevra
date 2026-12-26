@@ -1,2 +1,2 @@
 /* Generato da tools/versione.js: non modificare a mano. */
-window.APP_VERSION = '695cf31986';
+window.APP_VERSION = 'bb93c0b010';
