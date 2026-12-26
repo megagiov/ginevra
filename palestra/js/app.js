@@ -440,6 +440,7 @@ const App = (function () {
     if (document.visibilityState !== 'visible') return;
     Awake.aggiorna();
     Rest.resync();
+    daPolso(false);
   });
   // Safari fa partire il video solo dopo un tocco: ogni tocco e' buono per
   // riprovare, e non costa niente se e' gia' tutto acceso.
@@ -1551,6 +1552,7 @@ const App = (function () {
       window.scrollTo(0, state.scrollByView[state.view] || 0);
       state.lastView = state.view;
     }
+    avvisaPiano();
   }
 
   // Qual e' l'ultimo esercizio che hai toccato: serve per aprire Progressi
@@ -1589,7 +1591,125 @@ const App = (function () {
     watchSessione = id;
   }
 
-  function chiudiAllenamento() {
+  // Le prossime serie di un esercizio, da qui alla fine: la prima e' quella
+  // che stai preparando nel pannello, le altre seguono la piramide.
+  function proposte(ex) {
+    const n = state.sets.filter((x) => x.exerciseId === ex.id && !x.warmup).length;
+    const last = state.lastPerf[ex.id];
+    const prima = last ? last.sets.filter((x) => !x.warmup) : [];
+    const p = pianoOggi().filter((x) => x.exerciseId === ex.id)[0];
+    const d = state.logExId === ex.id && state.logDraft && !state.logDraft.warmup ? state.logDraft : bozza(ex);
+    const out = [[d.weight, d.reps]];
+    const scarto = prima[n] ? d.weight - prima[n].weight : 0;
+    for (let i = n + 1; i < (p ? Number(p.sets) || 1 : 0); i++) {
+      out.push(prima[i] ? [Math.max(0, prima[i].weight + scarto), prima[i].reps] : out[out.length - 1].slice());
+    }
+    return out;
+  }
+
+  // Il programma di oggi per il Watch: da li' si registrano le serie anche
+  // col telefono in tasca. Si manda solo quando cambia.
+  function pianoPerWatch() {
+    const s = state.session;
+    if (!s) return '';
+    const piano = pianoOggi();
+    const ids = piano.map((x) => x.exerciseId);
+    state.sets.map((x) => x.exerciseId).concat(state.logExId || []).forEach((id) => {
+      if (ids.indexOf(id) === -1 && state.exMap[id]) ids.push(id);
+    });
+    if (!ids.length) return '';
+    const ex = ids.map((id) => {
+      const e = state.exMap[id];
+      const p = piano.filter((x) => x.exerciseId === id)[0];
+      return {
+        id, name: e.name, unit: e.unit || 'kg', sets: p ? Number(p.sets) || 1 : 0,
+        done: state.sets.filter((x) => x.exerciseId === id && !x.warmup).length,
+        rest: state.settings.autoRest ? recuperoDi(id) : 0,
+        sw: stepFor(e, 'weight'), sr: stepFor(e, 'reps'), next: proposte(e)
+      };
+    });
+    const aperto = (e) => e && (!e.sets || e.done < e.sets);
+    const ultima = state.sets.length ? state.sets[state.sets.length - 1].exerciseId : null;
+    const diUltima = ex.filter((e) => e.id === ultima)[0];
+    const dopo = ultima ? dopoQuesto(ultima) : null;
+    const cur = state.logExId || (aperto(diUltima) ? ultima : dopo ? dopo.exerciseId : (ex.filter(aperto)[0] || ex[ex.length - 1]).id);
+    return JSON.stringify({ session: s.id, cur, ids: state.sets.map((x) => x.id).filter((x) => /^polso-/.test(x)), ex });
+  }
+  let pianoMandato = null, pianoTimer = null;
+  function avvisaPiano() {
+    if (!Native.ok()) return;
+    clearTimeout(pianoTimer);
+    pianoTimer = setTimeout(() => {
+      const testo = pianoPerWatch();
+      if (testo === pianoMandato) return;
+      pianoMandato = testo;
+      Native.send({ type: 'plan', plan: testo });
+    }, 150);
+  }
+
+  // ---- serie registrate dal polso ----
+  // Il telefono spesso e' bloccato: le tiene in coda l'app, la pagina le
+  // ritira appena puo' e conferma solo dopo averle scritte. L'id della serie
+  // lo decide il Watch, cosi' una consegna doppia non fa una serie doppia.
+  let codaPolso = Promise.resolve();
+  function daPolso(avvio) {
+    if (!Native.ok()) return Promise.resolve();
+    codaPolso = codaPolso
+      .then(() => Native.request('wrist', {}, avvio ? 800 : 5000))
+      .then((r) => (r && r.sets && r.sets.length ? salvaPolso(r.sets, avvio) : null))
+      .catch(() => { /* restano in coda, si riprova */ });
+    return codaPolso;
+  }
+
+  function salvaPolso(lista, avvio) {
+    const nuove = [];
+    let fine = null;
+    const limite = ((state.settings && state.settings.autoCloseMinutes) || 15) * 60000;
+    const una = (x) => DB.get('sessions', x.session).then((s) => {
+      if (!s) return null;                               // allenamento cancellato
+      if (x.end) {
+        if (s.endedAt) return null;
+        fine = x;
+        if (!avvio) return null;
+        s.endedAt = Math.max(s.startedAt, x.t);
+        return DB.put('sessions', s);
+      }
+      return Promise.all([DB.get('sets', x.id), DB.get('exercises', x.ex), DB.activeSession()]).then((v) => {
+        if (v[0] || !v[1] || !(x.r > 0)) return null;
+        nuove.push(x);
+        return DB.put('sets', {
+          id: x.id, sessionId: s.id, exerciseId: x.ex, weight: Number(x.w) || 0, reps: Math.round(x.r),
+          rpe: null, warmup: false, note: '', ts: x.t
+        }).then(() => {
+          if (!s.endedAt || x.t <= s.endedAt) return null;
+          // Si era chiuso da solo mentre tu stavi ancora lavorando.
+          if (s.autoClosed && !v[2] && Date.now() - x.t < limite) { s.endedAt = null; s.autoClosed = false; }
+          else s.endedAt = x.t;
+          return DB.put('sessions', s);
+        });
+      });
+    });
+    return lista.slice().sort((a, b) => a.t - b.t)
+      .reduce((c, x) => c.then(() => una(x)), Promise.resolve())
+      .then(() => { Native.send({ type: 'wristAck', ids: lista.map((x) => x.id) }); })
+      .then(() => {
+        if (avvio) return null;                          // ora si carica tutto
+        return refresh().then(() => {
+          if (fine && state.session && state.session.id === fine.session) return chiudiAllenamento(fine.t);
+          const ultima = nuove[nuove.length - 1];
+          if (!ultima || !state.session || state.session.id !== ultima.session) return null;
+          nuove.forEach((x) => { state.lastUsed[x.ex] = x.t; });
+          if (state.settings.autoRest) Rest.setUntil(ultima.t + recuperoDi(ultima.ex) * 1000);
+          if (state.logExId && state.logExId !== ultima.ex) openLog(ultima.ex);
+          else if (state.logExId) { state.logDraft = bozza(state.exMap[ultima.ex]); renderLog(); }
+          toast(nuove.length === 1 ? 'Serie registrata dal Watch' : nuove.length + ' serie registrate dal Watch');
+          return null;
+        });
+      });
+  }
+  Native.onWrist(() => daPolso(false));
+
+  function chiudiAllenamento(quando) {
     const sess = state.session;
     if (!sess) return Promise.resolve();
     // Il riepilogo si calcola prima di chiudere: dopo, i record di oggi
@@ -1602,11 +1722,17 @@ const App = (function () {
       if (best > 0 && nome && e1rm(x.weight, x.reps) > best && record.indexOf(nome) === -1) record.push(nome);
     });
     state.riepilogo = lavoro.length ? {
-      id: sess.id, durata: Date.now() - sess.startedAt, serie: lavoro.length, kg: volume(state.sets),
+      id: sess.id, durata: Math.max(0, (quando || Date.now()) - sess.startedAt), serie: lavoro.length, kg: volume(state.sets),
       esercizi: lavoro.map((x) => x.exerciseId).filter((x, i, a) => a.indexOf(x) === i).length, record
     } : null;
     return saveLiveHrToSession(sess)
       .then(() => DB.endSession(sess.id))
+      .then((s) => {
+        // chiuso dal polso col telefono bloccato: vale l'ora del polso
+        if (!s || !quando) return null;
+        s.endedAt = Math.max(s.startedAt, quando);
+        return DB.put('sessions', s);
+      })
       .then(() => {
         Rest.stop(); HR.resetLive();
         if (state.logExId) { state.logExId = null; closeModal(); }
@@ -1711,7 +1837,7 @@ const App = (function () {
 
   function renderLog() {
     const box = $('#modal-body');
-    if (box && state.logExId) { box.innerHTML = logBody(); watchInfo(); }
+    if (box && state.logExId) { box.innerHTML = logBody(); watchInfo(); avvisaPiano(); }
   }
 
   function watchInfo() {
@@ -1937,6 +2063,7 @@ const App = (function () {
     d[field] = Math.max(0, Math.round((Number(d[field]) + dir * step) * 100) / 100);
     const el = $('#val-' + field);
     if (el) el.textContent = num(d[field]);
+    avvisaPiano();
     if (state.settings.vibrate && navigator.vibrate) navigator.vibrate(12);
   }
 
@@ -1957,6 +2084,7 @@ const App = (function () {
       box.classList.remove('editing');
       const el = $('#val-' + field);
       if (el) el.textContent = num(state.logDraft[field]);
+      avvisaPiano();
     };
     input.addEventListener('blur', commit, { once: true });
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } });
@@ -3285,12 +3413,13 @@ const App = (function () {
       if (line && state.session) line.textContent = sessionStatsLine();
       // Se resti fermo troppo a lungo l'allenamento si chiude da solo.
       if (state.session) {
-        if (Date.now() - lastActivity(state.session, state.sets) > closeLimit(state.sets)) refresh();
+        if (Date.now() - lastActivity(state.session, state.sets) > closeLimit(state.sets)) daPolso(false).then(refresh);
       }
     }, 30000);
 
     return DB.open()
       .then(() => SEED.ensure())
+      .then(() => daPolso(true))      // prima di decidere se l'allenamento e' fermo
       .then(() => refresh())
       .then(() => {
         // Il catalogo si carica in sottofondo: serve per foto e ricerca.

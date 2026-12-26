@@ -60,6 +60,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     func start(configuration: HKWorkoutConfiguration? = nil) {
         setup()
+        if configuration != nil { SetLog.shared.reload() }
         if session != nil {
             if ending { restartAfterEnd = true } else { tell(["state": "attivo"]) }
             return
@@ -151,7 +152,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     /// "Termina" toccato sul polso: si chiude anche l'allenamento sull'iPhone.
     func endFromWrist() {
-        tell(["userEnded": true])
+        if !SetLog.shared.end() { tell(["userEnded": true]) }
         end()
     }
 
@@ -250,6 +251,7 @@ final class WorkoutManager: NSObject, ObservableObject {
 
     fileprivate func connected() {
         if running { tell(["state": "attivo"]) }
+        received(WCSession.default.receivedApplicationContext)
         flush()
     }
 
@@ -263,6 +265,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     fileprivate func command(_ cmd: String, sent: Date, until: Date?) {
         switch cmd {
         case "start":
+            SetLog.shared.reload()
             start()
         case "end":
             // Un "termina" rimasto in coda non deve chiudere un allenamento
@@ -295,6 +298,12 @@ final class WorkoutManager: NSObject, ObservableObject {
         restTimer = Timer.scheduledTimer(withTimeInterval: left, repeats: false) { _ in
             Task { @MainActor in WorkoutManager.shared.buzz() }
         }
+    }
+
+    /// Serie registrata qui: il recupero parte subito, senza aspettare il
+    /// telefono (che lo calcola uguale quando riceve la serie).
+    func beginRest(seconds: TimeInterval) {
+        startRest(until: Date().addingTimeInterval(seconds))
     }
 
     /// +30: allunga il recupero, o ne fa partire uno se era gia' finito.
@@ -354,6 +363,9 @@ extension WorkoutManager: WCSessionDelegate {
 
     nonisolated private func received(_ m: [String: Any]) {
         if let v = m["hrMax"] as? Double { Task { @MainActor in self.setHrMax(v) } }
+        if let plan = m["plan"] as? String, let rev = m["rev"] as? Double {
+            Task { @MainActor in SetLog.shared.receive(plan: plan, rev: rev) }
+        }
         guard let cmd = m["cmd"] as? String else { return }
         let sent = (m["sent"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
         let until = (m["until"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
@@ -366,6 +378,10 @@ extension WorkoutManager: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         received(userInfo)
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        received(context)
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {

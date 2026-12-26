@@ -1,8 +1,8 @@
 import SwiftUI
 import WatchKit
 
-/// Pagina principale: battito, tempo, musica e il pulsante rosso per pausa e
-/// fine. Scorrendo di lato: musica a tutto schermo. La corona regola il volume.
+/// Pagina principale: battito, tempo, serie da registrare, musica e il pulsante
+/// rosso per pausa e fine. Scorrendo di lato: musica a tutto schermo. La corona regola il volume.
 struct WatchRoot: View {
     @EnvironmentObject var workout: WorkoutManager
 
@@ -18,6 +18,7 @@ struct WatchRoot: View {
 
 struct WorkoutPage: View {
     @EnvironmentObject var workout: WorkoutManager
+    @EnvironmentObject var log: SetLog
     // vero col polso abbassato: lo schermo resta acceso ma attenuato
     @Environment(\.isLuminanceReduced) private var dimmed
 
@@ -32,9 +33,10 @@ struct WorkoutPage: View {
             ZStack {
                 VStack(spacing: 4) {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in strip(at: ctx.date) }
-                        .frame(height: 44)
+                        .frame(height: log.exercise == nil ? 44 : 38)
                     HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
                         .padding(.horizontal, 8)
+                    if let e = log.exercise { SetRow(exercise: e) }
                     // Comandi di sistema: valgono per qualunque app.
                     NowPlayingView()
                 }
@@ -87,7 +89,7 @@ struct WorkoutPage: View {
             Button { workout.addRest(seconds: 30) } label: {
                 Text("+30")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .frame(width: 42, height: 42)
+                    .frame(width: 38, height: 38)
                     .background(Circle().fill(Color.orange.opacity(0.35)))
             }
             .buttonStyle(.plain)
@@ -113,6 +115,10 @@ struct WorkoutPage: View {
             }
             HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
                 .padding(.horizontal, 10)
+            if let e = log.exercise {
+                Text(log.finished(e) ? "Prossimo: \(log.following?.name ?? "fine")" : log.target(e))
+                    .font(.footnote.weight(.semibold))
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)

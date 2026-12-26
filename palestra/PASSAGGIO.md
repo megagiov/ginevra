@@ -125,7 +125,13 @@ nostra, `js/muscles.js`.
   corretti in `tools/attrezzi-it.json`. Prima l'attrezzo, poi il muscolo.
 - **Creare una scheda**: stesso Manuale in modalita' scelta (`state.scelta`).
 - **Watch**: pulsante rosso per Pausa e Termina; Termina chiude anche la pagina.
-- **DA APPROVARE**: l'utente vuole vedere le anteprime prima di pubblicare.
+- **Approvato e pubblicato il 26 dicembre 2026.**
+- **Serie dal polso (app 1.4, build 6)**: la pagina manda `plan` (JSON, solo se
+  cambia); il Watch registra e manda `wrist`; l'iPhone le tiene in coda
+  (UserDefaults) finche' la pagina non le ritira con `request('wrist')` e
+  conferma con `wristAck`. Id deciso dal Watch (`polso-...`), quindi niente
+  doppioni. All'avvio si ritirano PRIMA di `loadSession`, se no l'allenamento
+  si chiuderebbe da solo. Swift non compilato qui: solo sintassi.
 - **Piani pronti** in `js/plans.js` (8 obiettivi, 2 luoghi, 4 livelli): creano
   schede normali. Nessun peso consigliato, per scelta.
 - **Guida** nel pannello: cerchi, "Prossimo", "Cambia" (vale solo per oggi).

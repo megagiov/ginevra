@@ -9,10 +9,14 @@ import WatchConnectivity
 ///                      (o "permesso" | "errore" se non e' partito)
 ///                      ["restUntil": millisecondi]   recupero allungato (+30)
 ///                      ["userEnded": true]   "Termina" toccato sul polso
+///                      ["wrist": {id, session, ex, w, r, t}]  serie dal polso
+///                      ["wrist": {id, session, t, end}]       fine dal polso
 /// Al Watch vanno:      ["cmd": "start" | "end" | "buzz" | "rest" | "restStop",
 ///                       "sent": millisecondi, "until": fine del recupero]
+///                      ["plan": testo JSON, "rev": millisecondi]  programma
 final class WatchLink: NSObject, WCSessionDelegate {
     private weak var model: AppModel?
+    private var lastPlan: [String: Any]?
 
     init(model: AppModel) {
         self.model = model
@@ -31,6 +35,21 @@ final class WatchLink: NSObject, WCSessionDelegate {
         if !s.isPaired { return "non abbinato" }
         if !s.isWatchAppInstalled { return "non installata" }
         return nil
+    }
+
+    /// Il programma di oggi. Col "contesto" arriva anche se il Watch dorme, e
+    /// vale solo l'ultimo; il messaggio lo fa arrivare subito.
+    func send(plan: String) {
+        lastPlan = ["plan": plan, "rev": (Date().timeIntervalSince1970 * 1000).rounded()]
+        deliverPlan()
+    }
+
+    private func deliverPlan() {
+        guard let lastPlan, WCSession.isSupported() else { return }
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+        try? s.updateApplicationContext(lastPlan)
+        if s.isReachable { s.sendMessage(lastPlan, replyHandler: nil, errorHandler: nil) }
     }
 
     func send(_ command: [String: Any]) {
@@ -63,6 +82,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
             if let batch = message["batch"] as? [[Double]] {
                 model.received(batch: batch)
             }
+            if let item = message["wrist"] as? [String: Any] {
+                model.received(wrist: item)
+            }
             if let until = message["restUntil"] as? Double {
                 model.watchExtendedRest(until: until)
             }
@@ -77,7 +99,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     // MARK: WCSessionDelegate
 
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in self.deliverPlan() }
+    }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }
 

@@ -11,9 +11,13 @@ le cose che una pagina web non può fare:
   numerata per ogni esercizio e un punto sul picco di ogni serie.
 - **Recupero sul polso.** Il Watch mostra il conto alla rovescia e vibra alla
   fine, anche col telefono bloccato. Senza Watch avvisa una notifica.
+- **Serie dal polso.** Sul Watch c'è la serie che tocca adesso, col peso già
+  proposto: il tasto verde la registra, un tocco sul testo cambia peso e
+  ripetizioni (− / + o corona). Finite le serie propone il prossimo esercizio.
+  Col telefono bloccato le serie restano in coda e arrivano dopo.
 - **Musica.** Il pulsante con la nota in alto a destra apre il volume, la
   scelta dell'uscita (AirPods, casse), i comandi di Apple Music con playlist e
-  brani, e le scorciatoie per Spotify e YouTube Music. Sul Watch la terza
+  brani, e le scorciatoie per Spotify e YouTube Music. Sul Watch la seconda
   pagina ("In riproduzione") comanda qualunque app di musica.
 - **Schermo sempre acceso**, gestito da iOS.
 
@@ -69,6 +73,8 @@ Da quel momento usa l'app nuova. Puoi togliere dalla Home quella vecchia.
 - Sul Watch battito, tempo, **+30** e musica stanno nella stessa schermata.
   La corona regola il volume. Il pulsante rosso in alto a
   sinistra: **Pausa** e **Termina**. Scorrendo di lato: musica grande.
+- La scheda si apre dall'iPhone: aperta quella, puoi metterlo in tasca e
+  registrare tutto dal Watch. Una serie sbagliata si corregge dall'iPhone.
 - Lo schermo del Watch resta acceso, attenuato col polso abbassato, se e'
   attivo *Impostazioni → Schermo e luminosita' → Always On*.
 - Premi *Termina* sull'iPhone: l'allenamento si chiude anche sul Watch e
@@ -100,7 +106,9 @@ quando cambia questa cartella (`palestra-ios/`).
 | `Palestra/WatchLink.swift` | Il filo iPhone ↔ Watch (WatchConnectivity) |
 | `Palestra/MusicPanel.swift` | Volume, uscita audio, Apple Music, altre app |
 | `PalestraWatch/WorkoutManager.swift` | Allenamento sul Watch, battito, invio al telefono |
-| `PalestraWatch/WatchRoot.swift` | Le tre pagine del Watch |
+| `PalestraWatch/WatchRoot.swift` | Le pagine del Watch |
+| `PalestraWatch/SetLog.swift` | Serie dal polso: programma, proposte, coda |
+| `PalestraWatch/SetViews.swift` | Riga della serie, peso e ripetizioni, scelta esercizio |
 | `Config/` | Info.plist ed entitlement (Salute, domini della pagina) |
 
 Il progetto usa le cartelle sincronizzate di Xcode 16: un file nuovo messo in

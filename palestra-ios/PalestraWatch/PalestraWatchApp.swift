@@ -11,10 +11,13 @@ import HealthKit
 struct PalestraWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchDelegate.self) var delegate
     @StateObject private var workout = WorkoutManager.shared
+    @StateObject private var log = SetLog.shared
 
     var body: some Scene {
         WindowGroup {
-            WatchRoot().environmentObject(workout)
+            WatchRoot()
+                .environmentObject(workout)
+                .environmentObject(log)
         }
     }
 }

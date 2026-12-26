@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
     private var watchState = "spento"
     private var watchDetail = ""
     private var hrMax: Double?          // 220 - eta', per la barra sul Watch
+    /// Serie registrate dal polso che la pagina non ha ancora scritto.
+    private var wrist: [[String: Any]] = []
     private var restUntil: Double?      // fine del recupero in corso, in millisecondi
 
     init() {
@@ -45,6 +47,14 @@ final class AppModel: ObservableObject {
                 return
             }
             startOnWatch()
+
+        case "plan":
+            watch.send(plan: msg["plan"] as? String ?? "")
+
+        case "wristAck":
+            let ids = msg["ids"] as? [String] ?? []
+            wrist.removeAll { ids.contains($0["id"] as? String ?? "") }
+            saveWrist()
 
         case "end":
             workoutId = nil
@@ -96,6 +106,8 @@ final class AppModel: ObservableObject {
                 let from = payload["from"] as? Double ?? 0
                 let to = payload["to"] as? Double ?? Date().timeIntervalSince1970 * 1000
                 Task { await self.answerHeartRate(id: id, from: from, to: to) }
+            } else if msg["what"] as? String == "wrist" {
+                reply(id, ["sets": wrist])
             } else if msg["what"] as? String == "healthSummary" {
                 Task {
                     let summary = await self.health.summary()
@@ -149,6 +161,20 @@ final class AppModel: ObservableObject {
         restUntil = until
         cancelRestNotice()
         call("Native.restUntil(\(Int64(until)))")
+    }
+
+    /// Serie (o fine) dal polso. La metto subito al sicuro: col telefono
+    /// bloccato la pagina dorme, e la ritirera' quando si sveglia.
+    func received(wrist item: [String: Any]) {
+        guard let id = item["id"] as? String,
+              !wrist.contains(where: { $0["id"] as? String == id }) else { return }
+        wrist.append(item)
+        saveWrist()
+        call("Native.wrist()")
+    }
+
+    private func saveWrist() {
+        UserDefaults.standard.set(wrist, forKey: "wrist")
     }
 
     /// "Termina" sul polso: la pagina chiude e salva il suo allenamento.
@@ -279,6 +305,7 @@ final class AppModel: ObservableObject {
     private func restore() {
         let d = UserDefaults.standard
         workoutId = d.string(forKey: "workoutId")
+        wrist = d.array(forKey: "wrist") as? [[String: Any]] ?? []
         let rows = d.array(forKey: "samples") as? [[Double]] ?? []
         samples = rows.compactMap { $0.count == 2 ? (t: $0[0], bpm: $0[1]) : nil }
     }
