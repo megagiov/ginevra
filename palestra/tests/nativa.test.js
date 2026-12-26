@@ -29,6 +29,11 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
     window.__salute = null;      // funzione (from, to) => [[t, bpm]]
     window.webkit = { messageHandlers: { palestra: { postMessage: (m) => {
       window.__msg.push(JSON.parse(JSON.stringify(m)));
+      if (m.type === 'request' && m.what === 'wrist') {
+        window.__polso = JSON.parse(sessionStorage.getItem('polso') || '[]');
+        setTimeout(() => Native.reply(m.id, { sets: window.__polso }), 20);
+      }
+      if (m.type === 'wristAck') sessionStorage.setItem('polso', JSON.stringify(window.__polso.filter((x) => m.ids.indexOf(x.id) === -1)));
       if (m.type === 'request' && m.what === 'heartRate') {
         setTimeout(() => {
           const s = window.__salute ? window.__salute(m.payload.from, m.payload.to) : [];
@@ -167,6 +172,59 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   await p.evaluate(() => Native.endFromWatch());
   await p.waitForTimeout(1500);
   check('si chiude e si salva anche sull iPhone', (await p.locator('.session-bar:not(.resume)').count()) === 0 && /salvato/i.test(await p.locator('#toast').innerText()));
+
+  console.log('\n== serie registrate dal polso ==');
+  await p.evaluate(async () => {
+    window.__msg = [];
+    const r = (await DB.listRoutines()).filter((x) => x.name === 'Gambe')[0];
+    r.items = [Object.assign(r.items[4], { sets: 3, rest: 60, reps: '8-10' }), Object.assign(r.items[0], { sets: 2 })];
+    await DB.put('routines', r);
+    const s = await DB.startSession({ name: 'vecchio' });
+    const t = Date.now() - 7 * 86400000; let i = 0;
+    for (const w of [110, 130, 150]) {
+      const x = await DB.addSet({ sessionId: s.id, exerciseId: r.items[0].exerciseId, weight: w, reps: 10 });
+      x.ts = t + (i++) * 1000; await DB.put('sets', x);
+    }
+    s.startedAt = t; s.endedAt = t + 3600000; await DB.put('sessions', s);
+  });
+  await p.reload(); await p.waitForTimeout(1800);
+  await p.locator('#tabbar button[data-view="schede"]').click(); await p.waitForTimeout(400);
+  await p.locator('[data-act="routine-open"]:has-text("Gambe")').first().click(); await p.waitForTimeout(400);
+  await p.locator('[data-act="start-routine"]').first().click(); await p.waitForTimeout(1200);
+  const piano = async () => { const l = (await msg('plan')).filter((m) => m.plan); return JSON.parse(l[l.length - 1].plan); };
+  const pl = await piano();
+  check('il programma arriva al Watch con la piramide', JSON.stringify(pl.ex[0].next) === '[[110,10],[130,10],[150,10]]' && pl.ex[0].rest === 60 && pl.cur === pl.ex[0].id, JSON.stringify(pl.ex[0]));
+  await p.locator('[data-act="step"][data-f="weight"][data-d="1"]').click(); await p.waitForTimeout(300);
+  check('peso cambiato sul telefono: lo sa anche il Watch', (await piano()).ex[0].next.map((x) => x[0]).join() === '112.5,132.5,152.5', JSON.stringify((await piano()).ex[0].next));
+  const manda = (lista) => p.evaluate((l) => { sessionStorage.setItem('polso', JSON.stringify(l)); Native.wrist(); }, lista);
+  const una = (id, ex, w, t) => ({ id: 'polso-' + id, session: pl.session, ex, w, r: 10, t });
+  await manda([una('a', pl.ex[0].id, 115, Date.now())]); await p.waitForTimeout(900);
+  const serie = () => p.evaluate((s) => DB.setsOfSession(s).then((l) => l.map((x) => x.weight).join()), pl.session);
+  check('la serie del polso e scritta', (await serie()) === '115' && /1\/3/.test(await p.locator('#modal-body').innerText()), await serie());
+  check('confermata all app', (await msg('wristAck'))[0].ids[0] === 'polso-a');
+  check('parte il recupero di quell esercizio', /^0?(1:00|0:5\d)$/.test(await p.locator('#rest-time').textContent()), await p.locator('#rest-time').textContent());
+  const p2 = await piano();
+  check('il Watch sa che e scritta, e il resto della piramide sale', p2.ids[0] === 'polso-a' && p2.ex[0].done === 1 && p2.ex[0].next[0][0] === 135, JSON.stringify(p2));
+  await manda([una('a', pl.ex[0].id, 115, Date.now())]); await p.waitForTimeout(700);
+  check('consegna doppia, serie una sola', (await serie()) === '115', await serie());
+
+  // Telefono bloccato 40 minuti: l'app web si riapre e trova le serie e la fine.
+  await p.evaluate(async (d) => {
+    const m = Date.now(), min = 60000;
+    const s = await DB.get('sessions', d.session); s.startedAt = m - 50 * min; await DB.put('sessions', s);
+    const a = await DB.get('sets', 'polso-a'); a.ts = m - 45 * min; await DB.put('sets', a);
+    const q = (id, ex, w, t) => ({ id: 'polso-' + id, session: d.session, ex, w, r: 8, t });
+    sessionStorage.setItem('polso', JSON.stringify([q('b', d.e1, 135, m - 30 * min), q('c', d.e2, 80, m - 2 * min)]));
+  }, { session: pl.session, e1: pl.ex[0].id, e2: pl.ex[1].id });
+  await p.reload(); await p.waitForTimeout(1800);
+  check('serie arrivate tardi: scritte, e l allenamento resta aperto', (await serie()) === '115,135,80' && (await p.locator('.session-bar:not(.resume)').count()) === 1, await serie());
+  // gli allenamenti delle prove prima sono cominciati dopo questo: via
+  await p.evaluate(async (id) => { for (const s of await DB.listSessions()) if (s.id !== id) await DB.deleteSession(s.id); }, pl.session);
+  const fineT = await p.evaluate((s) => { const t = Date.now() - 60000; sessionStorage.setItem('polso', JSON.stringify([{ id: 'fine-1', session: s, end: true, t }])); Native.wrist(); return t; }, pl.session);
+  await p.waitForTimeout(1500);
+  const fin = await p.evaluate((s) => DB.get('sessions', s).then((x) => x.endedAt), pl.session);
+  check('Termina dal polso: vale l ora del polso, col riepilogo', fin === fineT && (await p.locator('.riepilogo').count()) === 1, String(fin - fineT));
+  check('al Watch il programma sparisce', (await msg('plan')).slice(-1)[0].plan === '');
 
   console.log('\n== fine recupero ==');
   await p.evaluate(() => { window.__msg = []; });

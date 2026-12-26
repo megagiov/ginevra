@@ -17,11 +17,15 @@
  *       share   condividi un testo o un file (backup) col menu di iOS
  *       open    apri un indirizzo fuori dall'app (WhatsApp, Spotify...)
  *       request domanda con risposta (battiti da Salute fra due orari: heartRate;
- *               riepilogo per la pagina Salute: healthSummary)
+ *               riepilogo per la pagina Salute: healthSummary; serie registrate
+ *               dal polso e non ancora ritirate: wrist)
+ *       plan    programma di oggi per il Watch (testo JSON, vuoto = niente)
+ *       wristAck  serie dal polso scritte: l'app puo' toglierle dalla coda
  *
  *   app -> pagina   Native.reply(id, dati), HR.nativeSample(bpm, t),
  *                   HR.nativeSamples([[t, bpm], ...]), Native.status({...}),
- *                   Native.restUntil(ms), Native.endFromWatch()
+ *                   Native.restUntil(ms), Native.endFromWatch(),
+ *                   Native.wrist() = ci sono serie dal polso da ritirare
  */
 const Native = (function () {
   let seq = 0;
@@ -75,6 +79,10 @@ const Native = (function () {
   let suFine = null;
   function onEnd(fn) { suFine = fn; }
   function endFromWatch() { if (suFine) suFine(); }
+  // Serie registrate sul Watch, da ritirare con request('wrist').
+  let suPolso = null;
+  function onWrist(fn) { suPolso = fn; }
+  function wrist() { if (suPolso) suPolso(); }
   function watchState() { return stato.watch || 'spento'; }
   function watchDetail() { return stato.detail || ''; }
 
@@ -82,5 +90,5 @@ const Native = (function () {
   // pulsanti che servono solo li' (Musica) e nasconde quelli inutili.
   if (ok()) document.documentElement.classList.add('nativa');
 
-  return { ok, send, request, reply, status, onStatus, onRest, restUntil, onEnd, endFromWatch, watchState, watchDetail };
+  return { ok, send, request, reply, status, onStatus, onRest, restUntil, onEnd, endFromWatch, onWrist, wrist, watchState, watchDetail };
 })();
