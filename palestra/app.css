@@ -1259,3 +1259,6 @@ button.cerchio-box { cursor: pointer; }
 .s-val b { font-family: var(--font-head); font-size: 2.2rem; line-height: 1.1; }
 .s-val span { color: var(--fg-muted); }
 .card.salute .chart { height: 120px; }
+/* mentre ti alleni la figura e' piu' bassa: kg e ripetizioni restano in vista */
+.log-figura .corpo-doppio { height: 132px; }
+.log-figura .corpo-doppio .corpo { width: 56px; }

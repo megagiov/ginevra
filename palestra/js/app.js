@@ -1637,7 +1637,7 @@ const App = (function () {
         '<img src="' + esc(Catalog.imageUrl(f)) + '" alt="' + esc(ex.name) + (foto.length > 1 ? (i ? ', fine movimento' : ', inizio movimento') : '') +
         '" loading="lazy" decoding="async">').join('') + '</div>';
     }
-    if (it && !foto.length) h += Muscles.both(it.m, it.s);
+    if (it && !foto.length) h += '<div class="log-figura">' + Muscles.both(it.m, it.s) + '</div>';
     if (it && (it.r || it.ins.length || it.m.length)) {
       h += '<details class="ex-info"' + (state.logInfoOpen ? ' open' : '') + '>' +
         (it.r
