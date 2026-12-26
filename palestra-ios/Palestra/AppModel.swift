@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     private var samples: [(t: Double, bpm: Double)] = []
     private var watchState = "spento"
     private var watchDetail = ""
+    private var hrMax: Double?          // 220 - eta', per la barra sul Watch
     private var restUntil: Double?      // fine del recupero in corso, in millisecondi
 
     init() {
@@ -35,6 +36,7 @@ final class AppModel: ObservableObject {
         case "start":
             let id = msg["id"] as? String ?? ""
             let force = msg["force"] as? Bool ?? false
+            hrMax = msg["hrMax"] as? Double
             if id != workoutId {
                 workoutId = id
                 samples = []
@@ -149,6 +151,7 @@ final class AppModel: ObservableObject {
     }
 
     private func setWatchState(_ s: String, detail: String = "") {
+        if s == "attivo", watchState != "attivo", let hrMax { watch.send(["hrMax": hrMax]) }
         // Alla prima serie il recupero comincia mentre il Watch si sta ancora
         // avviando: appena e' pronto glielo rimando.
         if s == "attivo", watchState != "attivo", let until = restUntil,

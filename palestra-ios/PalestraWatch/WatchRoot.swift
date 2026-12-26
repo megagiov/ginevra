@@ -28,6 +28,8 @@ struct WorkoutPage: View {
                 VStack(spacing: 4) {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in strip(at: ctx.date) }
                         .frame(height: 44)
+                    HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
+                        .padding(.horizontal, 8)
                     // Comandi di sistema: valgono per qualunque app.
                     NowPlayingView()
                 }
@@ -89,6 +91,8 @@ struct WorkoutPage: View {
                 Image(systemName: "heart.fill").foregroundStyle(.red)
                 Text(bpmText).font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
             }
+            HeartBar(bpm: workout.bpm, low: workout.minBpm, high: workout.maxBpm, hrMax: workout.hrMax)
+                .padding(.horizontal, 10)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)
@@ -113,6 +117,55 @@ struct WorkoutPage: View {
     private func format(_ s: Int) -> String {
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+}
+
+/// Barra dello sforzo, da verde (riposo) a rosso (battito massimo per l'eta').
+/// Pallino bianco = battito di adesso; ai lati minimo e massimo raggiunti.
+struct HeartBar: View {
+    let bpm: Int?
+    let low: Int?
+    let high: Int?
+    let hrMax: Double
+
+    private let floorBpm = 60.0
+
+    var body: some View {
+        HStack(spacing: 6) {
+            label(low)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(LinearGradient(colors: [.green, .yellow, .orange, .red],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 8)
+                    if let bpm {
+                        Circle()
+                            .fill(Color.white)
+                            .overlay(Circle().stroke(Color.black, lineWidth: 2))
+                            .frame(width: 14, height: 14)
+                            .offset(x: position(bpm) * max(0, geo.size.width - 14))
+                            .animation(.easeOut(duration: 0.4), value: bpm)
+                    }
+                }
+                .frame(height: geo.size.height)
+            }
+            .frame(height: 14)
+            label(high)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Battito \(bpm ?? 0), minimo \(low ?? 0), massimo \(high ?? 0)")
+    }
+
+    private func label(_ v: Int?) -> some View {
+        Text(v.map { "\($0)" } ?? "--")
+            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
+    private func position(_ v: Int) -> CGFloat {
+        CGFloat(min(1, max(0, (Double(v) - floorBpm) / max(1, hrMax - floorBpm))))
     }
 }
 

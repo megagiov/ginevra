@@ -12,6 +12,11 @@ final class WorkoutManager: NSObject, ObservableObject {
     @Published var running = false
     @Published var startDate: Date?
     @Published var calories: Int = 0
+    @Published var minBpm: Int?                 // minimo e massimo dell'allenamento
+    @Published var maxBpm: Int?
+    /// Battito massimo teorico (220 - eta'), lo manda l'iPhone: e' il fondo
+    /// rosso della barra. Resta salvato per quando il telefono e' lontano.
+    @Published var hrMax = UserDefaults.standard.object(forKey: "hrMax") as? Double ?? 190
     @Published var problem: String?             // perche' non parte, in parole semplici
     @Published var restEnd: Date?               // fine del recupero in corso
 
@@ -92,6 +97,8 @@ final class WorkoutManager: NSObject, ObservableObject {
             let now = Date()
             startDate = now
             calories = 0
+            minBpm = nil
+            maxBpm = nil
             pending = []
             ending = false
             lastSampleDate = .distantPast
@@ -168,6 +175,8 @@ final class WorkoutManager: NSObject, ObservableObject {
            let q = stats.mostRecentQuantity() {
             let v = q.doubleValue(for: bpmUnit).rounded()
             bpm = Int(v)
+            minBpm = stats.minimumQuantity().map { Int($0.doubleValue(for: bpmUnit).rounded()) }
+            maxBpm = stats.maximumQuantity().map { Int($0.doubleValue(for: bpmUnit).rounded()) }
             // l'ora della misura, non quella in cui arriva qui
             let when = stats.mostRecentQuantityDateInterval()?.start ?? Date()
             if when > lastSampleDate {
@@ -227,6 +236,12 @@ final class WorkoutManager: NSObject, ObservableObject {
     }
 
     /// sent = quando il telefono ha mandato il comando; until = fine recupero.
+    fileprivate func setHrMax(_ v: Double) {
+        guard v >= 120, v <= 220 else { return }
+        hrMax = v
+        UserDefaults.standard.set(v, forKey: "hrMax")
+    }
+
     fileprivate func command(_ cmd: String, sent: Date, until: Date?) {
         switch cmd {
         case "start":
@@ -319,6 +334,7 @@ extension WorkoutManager: WCSessionDelegate {
     }
 
     nonisolated private func received(_ m: [String: Any]) {
+        if let v = m["hrMax"] as? Double { Task { @MainActor in self.setHrMax(v) } }
         guard let cmd = m["cmd"] as? String else { return }
         let sent = (m["sent"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
         let until = (m["until"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
