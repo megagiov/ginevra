@@ -54,7 +54,7 @@ const URL = process.env.PALESTRA_URL || 'http://127.0.0.1:8777/index.html';
   await p.locator('.ex-row').nth(0).click(); await p.waitForTimeout(500);
   await p.locator('[data-act="log-save"]').click(); await p.waitForTimeout(900);
   const start = await msg('start');
-  check('alla prima serie l allenamento parte sul Watch', start.length === 1 && !!start[0].startedAt, JSON.stringify(start[0] || {}));
+  check('alla prima serie l allenamento parte sul Watch', start.length === 1 && !!start[0].startedAt && start[0].hrMax === 190, JSON.stringify(start[0] || {}));
   check('e chiede i battiti gia arrivati', (await msg('sync')).length === 1);
 
   // il Watch manda il battito in diretta

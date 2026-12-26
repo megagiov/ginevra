@@ -1091,13 +1091,18 @@ const App = (function () {
   // Watch, quando si chiude si chiude anche li'. Si avvisa solo quando
   // cambia qualcosa; all'apertura dell'app si chiedono i battiti gia'
   // arrivati (la pagina li perde se si ricarica).
+  // Battito massimo per l'eta', il fondo rosso della barra sul Watch.
+  function hrMassimo() {
+    const eta = state.settings && state.settings.age;
+    return eta ? 220 - eta : 190;
+  }
   let watchSessione = null;
   function avvisaWatch(session) {
     if (!Native.ok()) return;
     const id = session ? session.id : null;
     if (id === watchSessione) return;
     if (id) {
-      Native.send({ type: 'start', id, startedAt: session.startedAt, name: session.name || 'Allenamento' });
+      Native.send({ type: 'start', id, startedAt: session.startedAt, name: session.name || 'Allenamento', hrMax: hrMassimo() });
       Native.send({ type: 'sync', from: session.startedAt });
     } else {
       Native.send({ type: 'end' });
@@ -2211,7 +2216,7 @@ const App = (function () {
         break;
       case 'watch-start':
         if (state.session) {
-          Native.send({ type: 'start', id: state.session.id, startedAt: state.session.startedAt, name: state.session.name, force: true });
+          Native.send({ type: 'start', id: state.session.id, startedAt: state.session.startedAt, name: state.session.name, hrMax: hrMassimo(), force: true });
           closeModal();
           toast('Avvio sul Watch\u2026');
         }

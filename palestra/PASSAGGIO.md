@@ -114,7 +114,7 @@ chiesto anche volume e musica. Com'e' fatta:
 
 1. **App 1.1 (2) su TestFlight dal 26 dicembre 2026**: l'utente conferma che
    funziona su iPhone e Watch veri. Manca l'esito di un allenamento intero.
-   - **1.2 (3) preparata il 26 dicembre**: battito, recupero, +30 e
+   - **1.2 (4) preparata il 26 dicembre**: battito, barra verde-rosso (min, max, attuale; fondo 220-eta'), recupero, +30 e
      NowPlayingView nella stessa pagina del Watch; con Always On numeri grandi.
      Usa piu' app di musica: tasti propri comanderebbero solo Apple Music. Da
      verificare come si vede NowPlayingView in mezza altezza.
