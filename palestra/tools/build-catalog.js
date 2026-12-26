@@ -145,6 +145,7 @@ load().then((rows) => {
     count: items.length,
     items
   };
+  require('./aggiungi-extra.js')(out);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out));
   const kb = Math.round(fs.statSync(OUT).size / 1024);

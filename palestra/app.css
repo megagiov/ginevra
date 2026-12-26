@@ -1173,3 +1173,89 @@ html.nativa .no-app { display: none !important; }
 .ex-row.done { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .ex-row.done .ex-name { color: var(--fg-muted); }
 .ex-badge .ico { width: 18px; height: 18px; }
+
+/* ===== figura dei muscoli ===== */
+.corpo { display: block; width: 100%; height: 100%; }
+.m-corpo { fill: #333C4B; }
+.m-off { fill: #7D889C; }
+.m-on { fill: var(--primary); }
+.m-sec { fill: #B0673C; }
+.m-linea { stroke: #333C4B; stroke-width: 2; fill: none; }
+.ph.fig { overflow: hidden; padding: 0; background: var(--surface-2); }
+.corpo-doppio { display: flex; justify-content: center; gap: var(--s5); height: 230px; margin: var(--s2) 0; }
+.corpo-doppio .corpo { width: 90px; }
+.legenda { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1) var(--s4); margin: 0 0 var(--s3); }
+.legenda span::before { content: ''; display: inline-block; width: .7em; height: .7em; border-radius: 3px; margin-right: .4em; background: var(--primary); }
+.legenda .sec::before { background: #B0673C; }
+
+/* ===== Manuale e piani ===== */
+.tessere { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); margin-bottom: var(--s4); }
+.tessere.una { grid-template-columns: 1fr; }
+.tessera {
+  display: flex; flex-direction: column; align-items: flex-start; min-width: 0;
+  padding: 0 0 var(--s3); overflow: hidden; text-align: left; cursor: pointer;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius);
+  font-family: var(--font-body);
+}
+.tessera:active, .scelta:active { opacity: .8; }
+.tessera > .corpo, .tessera > .t-ico { width: 100%; height: auto; aspect-ratio: 7 / 5; background: var(--surface-2); }
+.tessera > .t-ico { display: grid; place-items: center; color: var(--primary); }
+.tessera > .t-ico .ico { width: 64px; height: 64px; }
+.tessera b { font-family: var(--font-head); font-size: 1.3rem; line-height: 1.15; text-transform: uppercase; margin: var(--s2) var(--s3) 0; }
+.tessera .muted { margin: 0 var(--s3); }
+.tessera.larga { flex-direction: row; align-items: center; padding: 0; min-height: 104px; }
+.tessera.larga > .corpo { flex: none; width: 124px; height: 104px; aspect-ratio: auto; }
+.tessera.larga > span { display: flex; flex-direction: column; min-width: 0; padding: var(--s2) 0; }
+.tessera.larga b { margin-top: 0; }
+.scelta {
+  display: flex; flex-direction: column; gap: var(--s1); padding: var(--s4); text-align: left; cursor: pointer;
+  background: var(--surface-2); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius);
+  font-family: var(--font-body); font-size: 1rem;
+}
+.scelta b { font-family: var(--font-head); font-size: 1.5rem; line-height: 1.1; }
+.stelle { color: var(--primary); }
+.stelle .piena, .stella.on .ico { fill: var(--primary); color: var(--primary); }
+.man-n { margin: 0 0 var(--s2); }
+.ex-list.man .ex-row { min-height: 104px; }
+.ex-list.man .ex-thumb { width: 88px; height: 88px; }
+.seg-vista { margin-bottom: var(--s3); }
+.seg-vista button { padding-left: var(--s1); padding-right: var(--s1); }
+
+/* ===== allenamento guidato ===== */
+.cerchi { display: flex; justify-content: space-around; align-items: flex-start; margin-top: var(--s1); }
+.cerchio-box {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 0;
+  color: var(--fg-muted); font-family: var(--font-body); font-size: .85rem; cursor: inherit;
+}
+button.cerchio-box { cursor: pointer; }
+.cerchio {
+  --c: var(--primary);
+  width: 4.1rem; height: 4.1rem; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none;
+  background: conic-gradient(var(--c) calc(var(--p, 1) * 360deg), var(--border) 0);
+}
+.cerchio::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--surface); }
+.cerchio b { position: relative; color: var(--fg); font-family: var(--font-head); font-size: 1.35rem; line-height: 1; }
+.cerchio.grande b { font-size: 1.55rem; }
+.cerchio.va { --c: var(--accent); }
+.cerchio.fatto { --c: var(--accent); }
+.scheda-testa { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }
+.scheda-testa > div:last-child { display: flex; flex-direction: column; }
+.scheda-testa .muted { margin: 0; }
+.btn.mini { min-height: 36px; padding: 0 var(--s3); font-size: .9rem; }
+.prossimo { display: flex; align-items: center; gap: var(--s2); text-align: left; }
+.prossimo b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prossimo .muted { margin: 0; }
+
+/* i cerchi non passano sopra al titolo del pannello */
+#modal-card > header { z-index: 3; }
+.list.compact li > .muted:last-child { white-space: nowrap; margin: 0; }
+
+/* ===== Salute ===== */
+.misure { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s3); }
+.misure input { width: 100%; min-width: 0; }
+.salute-griglia { display: grid; grid-template-columns: 1fr; gap: var(--s3); margin-bottom: var(--s4); }
+.card.salute { margin: 0; }
+.card.salute .muted { margin: 0; }
+.s-val b { font-family: var(--font-head); font-size: 2.2rem; line-height: 1.1; }
+.s-val span { color: var(--fg-muted); }
+.card.salute .chart { height: 120px; }

@@ -9,7 +9,7 @@
 		<string>megagiov.github.io</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Palestra legge il battito registrato dal tuo Apple Watch per mostrarlo su ogni serie e nel grafico dell'allenamento.</string>
+	<string>Palestra legge il battito del tuo Apple Watch per mostrarlo su ogni serie, e peso, sonno, attività e dati del cuore per mostrarli nella pagina Salute.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Palestra salva i tuoi allenamenti di forza in Salute.</string>
 	<key>NSAppleMusicUsageDescription</key>

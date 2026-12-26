@@ -37,6 +37,9 @@ I nomi italiani stanno in `tools/nomi-it.json`, i riassunti di esecuzione in
 `tools/riassunti-it.json` (chiave: nome inglese). Dopo averli cambiati:
 `node tools/build-catalog.js`, poi `node tools/versione.js`.
 
+Gli esercizi aggiunti a mano (senza foto) stanno in `tools/extra-it.json`:
+`node tools/aggiungi-extra.js` li rimette nel catalogo senza rete.
+
 ## App per iPhone + Watch
 
 Sta in `../palestra-ios/` (fuori da questa cartella, non va su `gh-pages`).

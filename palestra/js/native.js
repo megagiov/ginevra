@@ -16,7 +16,8 @@
  *       music   apri il pannello della musica
  *       share   condividi un testo o un file (backup) col menu di iOS
  *       open    apri un indirizzo fuori dall'app (WhatsApp, Spotify...)
- *       request domanda con risposta (es. battiti da Salute fra due orari)
+ *       request domanda con risposta (battiti da Salute fra due orari: heartRate;
+ *               riepilogo per la pagina Salute: healthSummary)
  *
  *   app -> pagina   Native.reply(id, dati), HR.nativeSample(bpm, t),
  *                   HR.nativeSamples([[t, bpm], ...]), Native.status({...}),

@@ -1,5 +1,5 @@
-/* Catalogo esercizi con foto: 876 schede da free-exercise-db (dominio
- * pubblico). Il file data/catalog.json viene caricato solo quando apri il
+/* Catalogo esercizi: 876 schede con foto da free-exercise-db (dominio
+ * pubblico) piu' quelle scritte a mano in tools/extra-it.json. Il file data/catalog.json viene caricato solo quando apri il
  * catalogo la prima volta, poi resta in cache. Le foto stanno sul CDN e il
  * service worker le conserva man mano che le apri. */
 const Catalog = (function () {
@@ -56,6 +56,33 @@ const Catalog = (function () {
     return data.items.filter((i) => i.id === id)[0] || null;
   }
 
+  // Quelli che si fanno davvero in palestra vanno prima: senza ordine, sotto
+  // "Quadricipiti" lo squat finiva dopo decine di varianti rare.
+  let noti = null;
+  function rank(it) {
+    if (!noti) {
+      noti = {};
+      Object.keys(Plans.slots).forEach((k) => Plans.slots[k].forEach((id) => { noti[id] = 1; }));
+      SEED.EXERCISES.forEach((e) => { if (e[4]) noti[e[4]] = 1; });
+    }
+    if (noti[it.id]) return 0;
+    if (/^nuovo-/.test(it.id)) return 1;
+    return (it.cat === 'Forza' ? 2 : 4) + (it.lvl === 'Avanzato' ? 1 : 0);
+  }
+
+  // Esercizi di un gruppo del Manuale: { m: [muscoli] } oppure { cat: 'Cardio' }.
+  function group(g) {
+    if (!data) return [];
+    return data.items.filter((it) => (g.cat ? it.cat === g.cat
+      : it.cat !== 'Stretching' && it.cat !== 'Cardio' && it.m.some((m) => g.m.indexOf(m) !== -1)))
+      .sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n, 'it'));
+  }
+
+  // Al posto di un esercizio: stesso muscolo principale, i piu' comuni prima.
+  function similar(it, max) {
+    return group({ m: [it.m[0]] }).filter((x) => x.id !== it.id && x.cat === it.cat).slice(0, max || 12);
+  }
+
   function muscles() {
     if (!data) return [];
     const set = {};
@@ -73,10 +100,10 @@ const Catalog = (function () {
   // Unita' di misura sensata a partire dall'attrezzo.
   function unitFor(item) {
     if (!item) return 'kg';
-    if (item.cat === 'Stretching') return 'time';
+    if (item.cat === 'Stretching' || item.cat === 'Cardio' || Plans.timed(item.id)) return 'time';
     if (item.eq === 'Corpo libero') return 'bw';
     return 'kg';
   }
 
-  return { load, search, get, imageUrl, muscles, equipment, unitFor, loaded: () => !!data };
+  return { load, search, get, imageUrl, muscles, equipment, group, similar, unitFor, loaded: () => !!data };
 })();

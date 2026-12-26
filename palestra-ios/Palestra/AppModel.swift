@@ -96,6 +96,11 @@ final class AppModel: ObservableObject {
                 let from = payload["from"] as? Double ?? 0
                 let to = payload["to"] as? Double ?? Date().timeIntervalSince1970 * 1000
                 Task { await self.answerHeartRate(id: id, from: from, to: to) }
+            } else if msg["what"] as? String == "healthSummary" {
+                Task {
+                    let summary = await self.health.summary()
+                    self.reply(id, summary)
+                }
             } else {
                 reply(id, ["error": "sconosciuto"])
             }

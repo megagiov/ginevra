@@ -80,7 +80,7 @@ const check = (n, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : ' FAIL '
   check('lo storico mostra l allenamento rinominato', st.includes('Petto pesante'));
   check('lo storico mostra i bpm', st.includes('134'));
   check('lo storico mostra la nota', st.includes('fastidiosa'));
-  await page.locator('#tabbar button[data-view="progressi"]').click();
+  await page.locator('.seg-vista [data-view="progressi"]').click();
   await page.waitForTimeout(1000);
   check('i progressi mostrano i record', (await page.locator('#view').innerText()).includes('Record personali'));
   await page.locator('#tabbar button[data-view="impostazioni"]').click();
